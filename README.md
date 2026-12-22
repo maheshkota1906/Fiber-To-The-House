@@ -1,29 +1,44 @@
 # FTTH – Fiber To The Home
 
-A Three.js WebGL starter project for an interactive FTTH network walkthrough.
+A browser-based Three.js walkthrough using the same first-person exploration architecture as the Optical Transmission project.
 
-## Included
-- Dark FTTH project welcome screen
-- Three separate GLB asset slots
-- First-person WASD movement and mouse look
-- Click-to-select mesh interaction and emissive highlight
-- Selected-object information panel and camera focus
-- Reset camera, help panel, loading progress and responsive layout
-- Local GLB upload button for testing before committing assets
+## Room selection
 
-## Add your GLB files
-Place your optimized GLB files in `Assets/` using these exact names:
+The landing page opens a room-selection screen with three FTTH environments:
 
-1. `Environment.glb`
-2. `CentralOffice.glb`
-3. `House.glb`
+- **Central Office** — `Assets/CentralOffice.glb`
+- **Outdoor Network** — `Assets/Environment.glb`
+- **Customer Premises** — `Assets/House.glb`
 
-If you prefer different filenames, update the `file` values in `ASSETS` near the top of `app.js`, and the matching paths in `walkthrough.json`.
+Only CentralOffice.glb is currently present in the repository. Add the other two files when they are ready.
 
-The Load GLB button also allows you to load files manually from your computer. The app tries to classify uploaded filenames containing `central`, `office`, `olt`, `house`, `home`, or `residential`; other files are treated as the Environment.
+## Walkthrough controls
+
+- **W / A / S / D** or arrow keys — walk
+- **Shift** — run
+- **Mouse** — look around (click the scene to use pointer lock; drag-to-look is also supported by the reference controls)
+- **Click** — inspect a selectable component
+- **Reset View** — return to the room's calculated spawn point
+- **Escape** — release pointer lock / close the active inspection state
+
+The Central Office GLB is the same server-room GLB used by the Optical Transmission project. Its first-person spawn uses the reference project's interior floor-probing routine, rather than placing the camera at the model's bounding-box centre.
+
+## Asset paths
+
+Keep these exact paths and capitalization:
+
+```text
+Assets/
+├── CentralOffice.glb
+├── Environment.glb
+└── House.glb
+```
+
+The room selector loads each asset from jsDelivr, then GitHub Raw, and finally the deployed project path. If an asset is missing, its room will show a load error and remain available for retry.
 
 ## Run locally
-Because browsers restrict local GLB fetches, use a local web server. For example:
+
+From the project root:
 
 ```bash
 python -m http.server 8000
@@ -31,8 +46,6 @@ python -m http.server 8000
 
 Then open `http://localhost:8000`.
 
-## GitHub / Vercel
-Upload the folder contents to your GitHub repository. For Vercel, use the project root as the deployment root and no build command is required for this static starter.
+## Deployment
 
-## Important next integration step
-This is the initial FTTH shell. It is ready for your three GLB assets, but object-specific labels, procedures, hotspots, and network flow animations need to be mapped to the actual mesh names after the models are added.
+This is a static project. Deploy the repository root on Vercel with no build command.

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FTTH · Fiber To The Home</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="reticle"></div>
+
+  <header class="topbar">
+    <button class="brand" id="brand-home" title="Return to start">
+      <span class="brand-mark">FT</span>
+      <span><strong>FTTH PROJECT</strong><small>FIBER TO THE HOME · 3D EXPLORATION</small></span>
+    </button>
+    <nav class="toolbar">
+      <button id="reset-view" title="Reset camera">↺ <span>Reset</span></button>
+      <button id="help-button" title="Controls">? <span>Controls</span></button>
+      <button id="load-assets" title="Load GLB files">＋ <span>Load GLB</span></button>
+      <input id="asset-input" type="file" accept=".glb,.gltf" multiple hidden>
+    </nav>
+  </header>
+
+  <main id="welcome" class="welcome">
+    <div class="welcome-grid"></div>
+    <div class="welcome-orbit"></div>
+    <section class="welcome-content">
+      <div class="eyebrow"><span class="live-dot"></span> INTERACTIVE NETWORK LEARNING EXPERIENCE</div>
+      <h1>FIBER TO<br><em>THE HOME.</em></h1>
+      <p>Explore the FTTH network from the central office to the customer premises through an interactive 3D walkthrough.</p>
+      <div class="feature-row">
+        <span>3D SITE WALKTHROUGH</span><span>NETWORK EQUIPMENT</span><span>FIBER CONNECTIVITY</span>
+      </div>
+      <button id="enter-button" class="primary-button">ENTER PROJECT <span>→</span></button>
+      <p class="welcome-note">Upload your three GLB assets from the project toolbar after entering.</p>
+    </section>
+  </main>
+
+  <section id="loading" class="loading hidden">
+    <div class="spinner"></div><strong id="loading-title">Loading FTTH scene</strong>
+    <div class="progress-track"><div id="progress-bar"></div></div>
+    <small id="loading-detail">Preparing 3D assets…</small>
+  </section>
+
+  <aside class="asset-panel" id="asset-panel">
+    <div class="panel-head">
+      <div><small>SELECTED COMPONENT</small><h2 id="asset-name">Equipment</h2></div>
+      <button id="close-panel" class="icon-button" aria-label="Close">×</button>
+    </div>
+    <div class="preview-frame"><div id="preview-placeholder">3D</div></div>
+    <div class="asset-meta" id="asset-meta">Click an object in the scene to inspect it.</div>
+    <div class="panel-actions">
+      <button id="focus-button" class="primary-button small">FOCUS OBJECT ↗</button>
+      <button id="clear-button" class="secondary-button">CLEAR</button>
+    </div>
+  </aside>
+
+  <aside class="help-panel hidden" id="help-panel">
+    <div class="panel-head"><div><small>QUICK GUIDE</small><h2>Controls</h2></div><button id="close-help" class="icon-button">×</button></div>
+    <div class="help-line"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move around the environment</span></div>
+    <div class="help-line"><kbd>Mouse</kbd><span>Look around (click the scene first)</span></div>
+    <div class="help-line"><kbd>Click</kbd><span>Select and inspect an object</span></div>
+    <div class="help-line"><kbd>U</kbd><span>Toggle this project information panel</span></div>
+    <p class="help-foot">Use the Load GLB button to add or replace the three project assets.</p>
+  </aside>
+
+  <div class="bottom-hud">
+    <div id="scene-status"><span class="status-dot"></span> SCENE READY</div>
+    <div id="asset-count">0 ASSETS LOADED</div>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

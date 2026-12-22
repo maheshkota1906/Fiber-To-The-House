@@ -1536,132 +1536,168 @@
       window.addEventListener('resize', this.onWindowResize.bind(this));
     }
 
-    /* Compact first-person hand. Finger segments are linked at real joint pivots. */
+    /* Two camera-mounted blue VR gloves, built procedurally (no external model). */
     createDesktopVRHand() {
-      if (!this.camera || this.vrHand) return;
-      const hand = this.vrHand = new THREE.Group();
-      hand.name = 'FTTH_FirstPerson_Hand';
-      hand.position.set(0.29, -0.27, -0.62);
-      hand.rotation.set(-0.08, -0.12, -0.10);
-      hand.scale.setScalar(0.78);
+      if (!this.camera || this.vrHands) return;
+      this.vrHands = new THREE.Group();
+      this.vrHands.name = 'FTTH_FirstPerson_VR_Gloves';
+      this.camera.add(this.vrHands);
 
-      const skin = new THREE.MeshStandardMaterial({ color: 0xc98e70, roughness: 0.82 });
-      const skinShade = new THREE.MeshStandardMaterial({ color: 0xb8795f, roughness: 0.86 });
-      const nailMat = new THREE.MeshStandardMaterial({ color: 0xe8c5b8, roughness: 0.48 });
-      const sleeve = new THREE.MeshStandardMaterial({ color: 0x263e50, roughness: 0.78 });
+      const glove = new THREE.MeshStandardMaterial({
+        color: 0x79baff, roughness: 0.58, metalness: 0.0
+      });
+      const gloveLight = new THREE.MeshStandardMaterial({
+        color: 0xa5d5ff, roughness: 0.55
+      });
+      const gloveShade = new THREE.MeshStandardMaterial({
+        color: 0x5799df, roughness: 0.68
+      });
+      const cuffMat = new THREE.MeshStandardMaterial({
+        color: 0x315f91, roughness: 0.72
+      });
 
-      const oval = (parent, pos, scale, material, w=24, h=16) => {
+      const oval = (parent, p, s, material=glove, w=20, h=14) => {
         const mesh = new THREE.Mesh(new THREE.SphereGeometry(1,w,h), material);
-        mesh.position.set(pos[0],pos[1],pos[2]);
-        mesh.scale.set(scale[0],scale[1],scale[2]);
+        mesh.position.set(p[0],p[1],p[2]);
+        mesh.scale.set(s[0],s[1],s[2]);
         mesh.frustumCulled = false;
         parent.add(mesh);
         return mesh;
       };
-      const capsuleSegment = (parent, length, radius) => {
+      const segment = (parent, length, radius) => {
         const pivot = new THREE.Group();
-        const shaftLength = Math.max(0.006,length-radius*1.7);
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(radius*0.92,radius,shaftLength,12),skin);
-        body.rotation.x = -Math.PI/2;
-        body.position.z = -length*0.5;
-        pivot.add(body);
-        oval(pivot,[0,0,-radius*0.7],[radius,radius,radius],skin,16,12);
-        oval(pivot,[0,0,-length+radius*0.55],[radius*0.94,radius*0.94,radius],skinShade,16,12);
+        const shaft = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius*0.88,radius,length-radius*0.75,14), glove
+        );
+        shaft.rotation.x = -Math.PI/2;
+        shaft.position.z = -length*0.5;
+        pivot.add(shaft);
+        oval(pivot,[0,0,-radius*0.65],[radius,radius,radius],gloveLight,16,12);
+        oval(pivot,[0,0,-length+radius*0.55],[radius*0.95,radius*0.95,radius],glove,16,12);
         parent.add(pivot);
         return pivot;
       };
 
-      // A short wrist and cuff; deliberately no long, oversized forearm.
-      const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.043,0.052,0.085,20),skin);
-      wrist.rotation.x = Math.PI/2;
-      wrist.position.z = 0.105;
-      hand.add(wrist);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052,0.055,0.065,20),sleeve);
-      cuff.rotation.x = Math.PI/2;
-      cuff.position.z = 0.16;
-      hand.add(cuff);
-
-      // Palm: broad at the knuckles, tapering toward the wrist.
-      oval(hand,[0,0,-0.005],[0.083,0.035,0.105],skin,32,20);
-      oval(hand,[0,0.018,-0.045],[0.075,0.018,0.060],skinShade,28,16);
-
-      this.vrHandFingerJoints = [];
-      this.vrHandIndexRoot = null;
-      this.vrHandIndexTip = null;
-      const fingers = [
-        {x:-0.060, length:[0.040,0.030,0.023], r:0.0120},
-        {x:-0.020, length:[0.047,0.034,0.025], r:0.0130},
-        {x: 0.022, length:[0.044,0.032,0.024], r:0.0125},
-        {x: 0.060, length:[0.034,0.026,0.020], r:0.0110}
-      ];
-      fingers.forEach((def,index) => {
+      const buildHand = (side) => {
         const root = new THREE.Group();
-        root.position.set(def.x,0.002,-0.083);
-        root.rotation.y = (index-1.5)*0.055;
-        hand.add(root);
-        oval(root,[0,0,-0.004],[def.r*1.2,def.r*1.1,def.r*1.35],skinShade,16,12);
-        const joints = [];
-        let parent = root;
-        def.length.forEach((length,part) => {
-          const pivot = capsuleSegment(parent,length,def.r*(1-part*0.13));
-          // Each next joint starts at the previous segment's fingertip.
-          const next = new THREE.Group();
-          next.position.z = -length;
-          pivot.add(next);
-          if (part === 2) {
-            oval(next,[0,0.009,-0.009],[def.r*0.68,0.004,0.014],nailMat,16,10);
-          }
-          joints.push(pivot);
-          parent = next;
+        root.name = side === 'right' ? 'FTTH_Right_Glove' : 'FTTH_Left_Glove';
+        root.position.set(side === 'right' ? 0.47 : -0.47, -0.37, -0.82);
+        root.rotation.set(side === 'right' ? -0.20 : -0.10,
+                          side === 'right' ? -0.25 : 0.25,
+                          side === 'right' ? -0.30 : 0.30);
+        root.scale.setScalar(1.0);
+        this.vrHands.add(root);
+
+        // Short forearm cuff and tapered wrist.
+        const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.047,0.060,0.13,20),glove);
+        wrist.rotation.x = Math.PI/2;
+        wrist.position.z = 0.12;
+        root.add(wrist);
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.060,0.064,0.075,20),cuffMat);
+        cuff.rotation.x = Math.PI/2;
+        cuff.position.z = 0.205;
+        root.add(cuff);
+
+        // Palm volume and subtle raised knuckle line.
+        oval(root,[0,0,-0.015],[0.092,0.040,0.115],glove,28,18);
+        oval(root,[0,0.025,-0.060],[0.073,0.014,0.048],gloveLight,24,14);
+        const fingerRoots = [];
+        const fingerJoints = [];
+        const defs = [
+          {x:-0.067,l:[0.043,0.032,0.024],r:0.013},
+          {x:-0.023,l:[0.052,0.038,0.027],r:0.014},
+          {x: 0.023,l:[0.048,0.035,0.025],r:0.013},
+          {x: 0.066,l:[0.037,0.028,0.021],r:0.0115}
+        ];
+        defs.forEach((d,i) => {
+          const finger = new THREE.Group();
+          finger.position.set(d.x,0.002,-0.095);
+          finger.rotation.y = (i-1.5)*0.07;
+          root.add(finger);
+          oval(finger,[0,0,-0.006],[d.r*1.25,d.r*1.15,d.r*1.35],gloveLight,16,12);
+          let parent = finger;
+          const joints = [];
+          d.l.forEach((len,j) => {
+            const part = segment(parent,len,d.r*(1-j*0.12));
+            joints.push(part);
+            const next = new THREE.Group();
+            next.position.z = -len;
+            part.add(next);
+            parent = next;
+          });
+          fingerRoots.push(finger);
+          fingerJoints.push(joints);
         });
-        this.vrHandFingerJoints.push(joints);
-        if (index === 1) {
-          this.vrHandIndexRoot = root;
-          this.vrHandIndexTip = joints[2];
-        }
-      });
 
-      // Thumb branches from the side of the palm and points across the fingers.
-      const thumbRoot = new THREE.Group();
-      thumbRoot.position.set(-0.078,-0.001,-0.005);
-      thumbRoot.rotation.set(0.10,-0.58,-0.62);
-      hand.add(thumbRoot);
-      oval(thumbRoot,[0,0,-0.018],[0.027,0.026,0.040],skin,20,14);
-      const thumbA = capsuleSegment(thumbRoot,0.052,0.022);
-      const thumbB = new THREE.Group();
-      thumbB.position.z = -0.052;
-      thumbA.add(thumbB);
-      capsuleSegment(thumbB,0.040,0.017);
+        // Thumb angles inward across the palm.
+        const thumb = new THREE.Group();
+        thumb.position.set(side === 'right' ? -0.083 : 0.083,0,-0.005);
+        thumb.rotation.set(0.12,side === 'right' ? -0.68 : 0.68,side === 'right' ? -0.62 : 0.62);
+        root.add(thumb);
+        oval(thumb,[0,0,-0.018],[0.029,0.027,0.042],glove,18,12);
+        const thumbA = segment(thumb,0.057,0.022);
+        const thumbB = new THREE.Group();
+        thumbB.position.z = -0.057;
+        thumbA.add(thumbB);
+        segment(thumbB,0.043,0.018);
 
-      hand.traverse(object => {
-        if (object.isMesh) {
-          object.frustumCulled = false;
-          object.renderOrder = 5;
-        }
-      });
-      this.camera.add(hand);
+        root.traverse(o => {
+          if (o.isMesh) { o.frustumCulled=false; o.renderOrder=5; }
+        });
+        return {root,fingerRoots,fingerJoints};
+      };
+
+      this.vrLeftHand = buildHand('left');
+      this.vrRightHand = buildHand('right');
       this.vrHandPress = 0;
       this.vrHandTarget = 0;
       this.vrHandWalkPhase = 0;
     }
-    setVRHandPressed(pressed) { this.vrHandTarget=pressed?1:0; }
+    setVRHandPressed(pressed) { this.vrHandTarget = pressed ? 1 : 0; }
     updateVRHand(delta) {
-      if(!this.vrHand)return;
-      const exploring=this.currentState===AppState.EXPLORE&&!!this.currentLevel;
-      this.vrHand.visible=exploring; if(!exploring)return;
-      const k=1-Math.exp(-19*delta);
-      this.vrHandPress+=(this.vrHandTarget-this.vrHandPress)*k;
-      const press=this.vrHandPress;
-      if(this.vrHandIndexRoot)this.vrHandIndexRoot.rotation.x=-0.85*press;
-      if(this.vrHandIndexTip)this.vrHandIndexTip.rotation.x=-0.55*press;
-      if(this.vrHandFingerJoints)this.vrHandFingerJoints.forEach((j,i)=>{
-        if(i===0)return; j[0].rotation.x=-0.12*press; j[1].rotation.x=-0.10*press;
-      });
-      const moving=this.keyState.forward||this.keyState.backward||this.keyState.left||this.keyState.right;
-      this.vrHandWalkPhase+=delta*(moving?7:1.8);
-      const bob=moving?Math.sin(this.vrHandWalkPhase)*0.009:Math.sin(this.vrHandWalkPhase)*0.002;
-      this.vrHand.position.y=-0.31+bob-press*0.012;
-      this.vrHand.rotation.z=-0.08+(moving?Math.sin(this.vrHandWalkPhase*0.5)*0.018:0);
+      if (!this.vrHands) return;
+      const exploring = this.currentState === AppState.EXPLORE && !!this.currentLevel;
+      this.vrHands.visible = exploring;
+      if (!exploring) return;
+
+      const k = 1 - Math.exp(-18*delta);
+      this.vrHandPress += (this.vrHandTarget-this.vrHandPress)*k;
+      const press = this.vrHandPress;
+      const right = this.vrRightHand;
+      const left = this.vrLeftHand;
+
+      // Right index reaches forward; the remaining fingers curl slightly on click.
+      if (right) {
+        right.fingerRoots.forEach((finger,i) => {
+          if (i === 1) {
+            finger.rotation.x = -0.12 + 0.72*press;
+            right.fingerJoints[i][1].rotation.x = 0.12*press;
+            right.fingerJoints[i][2].rotation.x = 0.08*press;
+          } else {
+            finger.rotation.x = 0.08 + press*0.22;
+            right.fingerJoints[i][0].rotation.x = -0.12*press;
+            right.fingerJoints[i][1].rotation.x = -0.10*press;
+          }
+        });
+      }
+      // Left hand stays open with a gentle relaxed curl.
+      if (left) {
+        left.fingerRoots.forEach((finger,i) => {
+          finger.rotation.x = [0.10,0.04,0.05,0.12][i];
+        });
+      }
+
+      const moving = this.keyState.forward||this.keyState.backward||this.keyState.left||this.keyState.right;
+      this.vrHandWalkPhase += delta*(moving?6.5:1.6);
+      const bob = moving ? Math.sin(this.vrHandWalkPhase)*0.008 : Math.sin(this.vrHandWalkPhase)*0.002;
+      if (left) {
+        left.root.position.y = -0.37+bob;
+        left.root.rotation.z = 0.30+Math.sin(this.vrHandWalkPhase*0.5)*0.012;
+      }
+      if (right) {
+        right.root.position.y = -0.37+bob-press*0.012;
+        right.root.rotation.z = -0.30+Math.sin(this.vrHandWalkPhase*0.5)*0.012;
+      }
     }
 
     scheduleEnvironmentEnhancement() {

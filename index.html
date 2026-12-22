@@ -1481,6 +1481,9 @@
       this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 120);
       this.camera.rotation.order = 'YXZ'; // Yaw then pitch
       this.createDesktopVRHand();
+      // The first-person hand is a child of the camera. Add the camera to the
+      // scene graph so Three.js traverses and renders its attached hand meshes.
+      this.scene.add(this.camera);
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       this.renderer.setSize(window.innerWidth, window.innerHeight);      this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;

@@ -1581,7 +1581,7 @@
         hand.add(root);
         const first = makeSegment(root, lengths[i], 0.018, 0);
         const second = makeSegment(first, lengths[i] * 0.72, 0.014, -lengths[i]);
-        if (i === 1) {
+        if (i === 0) {
           this.vrHandIndexRoot = root;
           this.vrHandIndexTip = second;
         }

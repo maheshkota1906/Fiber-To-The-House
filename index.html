@@ -2559,112 +2559,136 @@
       console.info('[FTTH] Outdoor road/ground materials normalized.');
     }
 
-    /* Place the player in clear road space, away from the perimeter fence, facing the office. */
+    /* Spawn immediately outside the central gate in front of the GLB object named "Modern". */
     applyFTTHOutdoorRoadSpawn(level, model) {
       model.updateMatrixWorld(true);
       const sceneBox = new THREE.Box3().setFromObject(model);
-      const sceneSize = sceneBox.getSize(new THREE.Vector3());
-      const roadNodes = [];
-      const officeNodes = [];
-      const floorNodes = [];
+      const sceneCenter = sceneBox.getCenter(new THREE.Vector3());
+      let modern = null;
+      let modernBox = null;
+      const gates = [];
+
       model.traverse((o) => {
-        if (!o.isMesh || !o.visible) return;
-        const name = String(o.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-        const box = new THREE.Box3().setFromObject(o);
-        if (box.isEmpty()) return;
-        const size = box.getSize(new THREE.Vector3());
-        const area = size.x * size.z;
-        if (area > 25 && size.y < Math.max(0.3, sceneSize.y * 0.02) &&
-            box.getCenter(new THREE.Vector3()).y <= sceneBox.min.y + Math.max(0.8, sceneSize.y * 0.06)) {
-          floorNodes.push({ object: o, box, area });
+        if (!o.name || o.isCamera || o.isLight) return;
+        const key = String(o.name).trim().toLowerCase();
+        if (key === 'modern' || key.includes('modern')) {
+          const box = new THREE.Box3().setFromObject(o);
+          if (!box.isEmpty()) {
+            const size = box.getSize(new THREE.Vector3());
+            const score = size.x * size.y * size.z;
+            if (!modern || score > modern._ftthBoundsScore) {
+              modern = o;
+              modernBox = box;
+              modern._ftthBoundsScore = score;
+            }
+          }
         }
-        if (/road|asphalt|driveway|access lane|carriageway|pavement/.test(name) && area > 4) {
-          roadNodes.push({ object: o, box, area });
-        }
-        if (/central office|centraloffice|olt|office|server building|building/.test(name)) {
-          officeNodes.push({ object: o, box, area });
+        if (/gate|entrance|entry/.test(key) && this.hasMesh(o)) {
+          const box = new THREE.Box3().setFromObject(o);
+          if (!box.isEmpty()) gates.push({ object: o, box, center: box.getCenter(new THREE.Vector3()) });
         }
       });
 
-      roadNodes.sort((a, b) => b.area - a.area);
-      floorNodes.sort((a, b) => b.area - a.area);
-      officeNodes.sort((a, b) => b.area - a.area);
-      const road = roadNodes[0] || floorNodes[0] || null;
-      const areaBox = road ? road.box : sceneBox;
-      const areaSize = areaBox.getSize(new THREE.Vector3());
-      const officeCenter = officeNodes.length
-        ? officeNodes[0].box.getCenter(new THREE.Vector3())
-        : sceneBox.getCenter(new THREE.Vector3());
+      if (!modern || !modernBox) {
+        console.warn('[FTTH] Object "Modern" not found. Falling back to entrance detection.');
+        return this.applyGateSpawn(level, model);
+      }
 
-      const insetX = Math.min(areaSize.x * 0.18, Math.max(1.5, APP_CONFIG.playerRadius * 3));
-      const insetZ = Math.min(areaSize.z * 0.18, Math.max(1.5, APP_CONFIG.playerRadius * 3));
-      const minX = areaBox.min.x + insetX;
-      const maxX = areaBox.max.x - insetX;
-      const minZ = areaBox.min.z + insetZ;
-      const maxZ = areaBox.max.z - insetZ;
+      const modernCenter = modernBox.getCenter(new THREE.Vector3());
+      const modernSize = modernBox.getSize(new THREE.Vector3());
+      // Gate closest to Modern is the best front-door reference; do not use the
+      // centre of the whole environment, which can be far away from the office.
+      const gate = gates
+        .map(g => ({ ...g, distance: Math.hypot(g.center.x-modernCenter.x, g.center.z-modernCenter.z) }))
+        .filter(g => g.distance < Math.max(modernSize.x, modernSize.z) * 2.2 + 6)
+        .sort((a,b) => a.distance-b.distance)[0];
+
+      let outward;
+      let frontPoint;
+      if (gate) {
+        frontPoint = gate.center.clone();
+        outward = new THREE.Vector3(
+          gate.center.x-modernCenter.x, 0, gate.center.z-modernCenter.z
+        );
+      } else {
+        // If the GLB has no named gate, infer the front side from the nearest
+        // scene boundary, but keep the target anchored to Modern's bounds.
+        const candidates = [
+          { dir: new THREE.Vector3(1,0,0), distance: sceneBox.max.x-modernBox.max.x },
+          { dir: new THREE.Vector3(-1,0,0), distance: modernBox.min.x-sceneBox.min.x },
+          { dir: new THREE.Vector3(0,0,1), distance: sceneBox.max.z-modernBox.max.z },
+          { dir: new THREE.Vector3(0,0,-1), distance: modernBox.min.z-sceneBox.min.z }
+        ].sort((a,b)=>a.distance-b.distance);
+        outward = candidates[0].dir.clone();
+        frontPoint = modernCenter.clone();
+        frontPoint.addScaledVector(outward,
+          Math.abs(outward.x)*modernSize.x*0.5 + Math.abs(outward.z)*modernSize.z*0.5);
+      }
+      if (outward.lengthSq()<0.0001) outward.set(0,0,1);
+      outward.normalize();
+
+      const officeHalfDepth = Math.abs(outward.x)*modernSize.x*0.5 +
+                              Math.abs(outward.z)*modernSize.z*0.5;
+      // Stand just outside the gate/front face, not in the distant centre of the site.
+      const spawnDistance = gate ? 2.2 : officeHalfDepth + 3.0;
+      const base = frontPoint.clone().addScaledVector(outward, spawnDistance);
+      const side = new THREE.Vector3(-outward.z,0,outward.x);
+      const offsets = [0, -0.75, 0.75, -1.5, 1.5, -2.25, 2.25];
       const groundRay = new THREE.Raycaster();
       const obstacleRay = new THREE.Raycaster();
-      const down = new THREE.Vector3(0, -1, 0);
-      const directions = [
-        new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0),
-        new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1),
-        new THREE.Vector3(0.707,0,0.707), new THREE.Vector3(-0.707,0,0.707),
-        new THREE.Vector3(0.707,0,-0.707), new THREE.Vector3(-0.707,0,-0.707)
-      ];
+      const down = new THREE.Vector3(0,-1,0);
       let best = null;
-      const xSteps = 11, zSteps = 11;
-      for (let ix = 0; ix < xSteps; ix++) {
-        for (let iz = 0; iz < zSteps; iz++) {
-          const x = THREE.MathUtils.lerp(minX, maxX, (ix + 0.5) / xSteps);
-          const z = THREE.MathUtils.lerp(minZ, maxZ, (iz + 0.5) / zSteps);
-          groundRay.set(new THREE.Vector3(x, sceneBox.max.y + 1, z), down);
-          groundRay.far = Math.max(10, sceneSize.y + 10);
-          const floorHit = groundRay.intersectObject(model, true).find((hit) => {
-            if (!hit.object.visible || hit.object.userData.isOutline) return false;
-            if (hit.face) {
-              const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-              if (normal.y < 0.72) return false;
+
+      for (const forward of [0, 0.8, 1.6, 2.4]) {
+        for (const lateral of offsets) {
+          const x = base.x + outward.x*forward + side.x*lateral;
+          const z = base.z + outward.z*forward + side.z*lateral;
+          groundRay.set(new THREE.Vector3(x,sceneBox.max.y+2,z),down);
+          groundRay.far = Math.max(20,sceneBox.max.y-sceneBox.min.y+10);
+          const floorHit = groundRay.intersectObject(model,true).find(h => {
+            if (!h.object.visible || h.object.userData.isOutline) return false;
+            if (h.face) {
+              const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+              if (n.y < 0.72) return false;
             }
-            return true;
+            return h.point.y <= sceneBox.min.y + Math.max(2,(sceneBox.max.y-sceneBox.min.y)*0.12);
           });
           if (!floorHit) continue;
-          // Reject roofs, raised platforms and fence tops; the player must start on site-level road/ground.
-          if (floorHit.point.y > sceneBox.min.y + Math.max(2, sceneSize.y * 0.12)) continue;
-          const eyeY = floorHit.point.y + level.eyeHeight * 0.55;
-          let clearance = 3.2;
-          for (const dir of directions) {
-            obstacleRay.set(new THREE.Vector3(x, eyeY, z), dir);
-            obstacleRay.far = 2.8;
-            const hit = obstacleRay.intersectObject(model, true).find((h) =>
-              h.object.visible && !h.object.userData.isOutline &&
-              h.object !== floorHit.object && !h.object.getObjectById(floorHit.object.id)
+          let clearance = 2.5;
+          const eyeY = floorHit.point.y + level.eyeHeight*0.55;
+          for (const dir of [
+            new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),
+            new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)
+          ]) {
+            obstacleRay.set(new THREE.Vector3(x,eyeY,z),dir);
+            obstacleRay.far = 1.8;
+            const hit = obstacleRay.intersectObject(model,true).find(h =>
+              h.object.visible && !h.object.userData.isOutline && h.object !== floorHit.object
             );
-            if (hit) clearance = Math.min(clearance, hit.distance);
+            if (hit) clearance = Math.min(clearance,hit.distance);
           }
-          const officeDistance = Math.hypot(officeCenter.x - x, officeCenter.z - z);
-          const score = clearance * 5 - officeDistance * 0.012;
-          if (!best || score > best.score) best = { x, z, y: floorHit.point.y, score, clearance };
+          const score = clearance*4 - Math.abs(lateral)*0.8 - forward*0.2;
+          if (!best || score>best.score) best={x,z,y:floorHit.point.y,score,clearance};
         }
       }
 
       if (!best) {
-        const c = areaBox.getCenter(new THREE.Vector3());
-        best = { x: c.x, z: c.z, y: sceneBox.min.y, clearance: 0 };
+        throw new Error('Could not find walkable ground immediately in front of GLB object "Modern". Check the gate/road mesh in Environment.glb.');
       }
-      const spawn = new THREE.Vector3(best.x, best.y + level.eyeHeight, best.z);
+      const spawn = new THREE.Vector3(best.x,best.y+level.eyeHeight,best.z);
       level.floorY = best.y;
       level.spawnPosition.copy(spawn);
-      const look = officeCenter.clone().sub(spawn);
-      level.spawnYaw = look.lengthSq() > 0.0001 ? Math.atan2(look.x, look.z) : 0;
+      const look = modernCenter.clone().sub(spawn);
+      level.spawnYaw = Math.atan2(look.x,look.z);
       level.spawnPitch = 0;
-      level.startCameraName = 'FTTH Road Start';
-      const pad = APP_CONFIG.playerRadius + 0.5;
-      level.roomBounds.min.x = Math.min(level.roomBounds.min.x, spawn.x - pad);
-      level.roomBounds.max.x = Math.max(level.roomBounds.max.x, spawn.x + pad);
-      level.roomBounds.min.z = Math.min(level.roomBounds.min.z, spawn.z - pad);
-      level.roomBounds.max.z = Math.max(level.roomBounds.max.z, spawn.z + pad);
-      console.info('[FTTH] Road spawn:', level.spawnPosition.toArray(), 'clearance:', best.clearance,
-        'road/floor mesh:', road && road.object.name);
+      level.startCameraName = 'FTTH_Front_of_Modern';
+      const pad = APP_CONFIG.playerRadius + 0.6;
+      level.roomBounds.min.x = Math.min(level.roomBounds.min.x,spawn.x-pad);
+      level.roomBounds.max.x = Math.max(level.roomBounds.max.x,spawn.x+pad);
+      level.roomBounds.min.z = Math.min(level.roomBounds.min.z,spawn.z-pad);
+      level.roomBounds.max.z = Math.max(level.roomBounds.max.z,spawn.z+pad);
+      console.info('[FTTH] Front-of-Modern spawn:',level.spawnPosition.toArray(),
+        'Modern:',modern.name,'gate:',gate && gate.object.name,'clearance:',best.clearance);
       return true;
     }
 

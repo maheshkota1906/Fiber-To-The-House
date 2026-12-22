@@ -2123,7 +2123,7 @@
           path: "Assets/Environment.glb",
           title: "FTTH Outdoor Environment",
           subtitle: "Loading the FTTH outdoor network environment...",
-          spawnMode: "entrance"
+          spawnMode: "outdoor-road"
         },
         "house": {
           path: "Assets/House.glb",
@@ -2172,6 +2172,11 @@
           { title: room.title, eyeHeight: 1.55, spawnMode: room.spawnMode },
           fileName
         );
+        if (roomKey === 'environment' && this.renderer) {
+          this.renderer.toneMappingExposure = 0.68;
+        } else if (this.renderer) {
+          this.renderer.toneMappingExposure = 0.82;
+        }
         this.scheduleEnvironmentEnhancement();
         this.hideLoading();
         this.setAppState(AppState.EXPLORE);
@@ -2520,6 +2525,147 @@
       return true;
     }
 
+    /* Tone down over-bright imported road/ground materials while preserving their texture maps. */
+    normalizeFTTHOutdoorMaterials(root) {
+      if (!root) return;
+      root.updateMatrixWorld(true);
+      const sceneBox = new THREE.Box3().setFromObject(root);
+      const sceneSize = sceneBox.getSize(new THREE.Vector3());
+      const floorYLimit = sceneBox.min.y + Math.max(0.8, sceneSize.y * 0.06);
+      root.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const box = new THREE.Box3().setFromObject(o);
+        if (box.isEmpty()) return;
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const flatLargeSurface = size.x * size.z > 25 &&
+          size.y < Math.max(0.3, sceneSize.y * 0.02) &&
+          center.y <= floorYLimit;
+        const name = (String(o.name || '') + ' ' +
+          [].concat(o.material).map(m => m && m.name || '').join(' ')).toLowerCase();
+        const namedRoadGround = /road|asphalt|driveway|ground|terrain|concrete|floor|pavement/.test(name);
+        if (!flatLargeSurface && !namedRoadGround) return;
+        [].concat(o.material).forEach((m) => {
+          if (!m || !m.isMeshStandardMaterial) return;
+          if (m.emissive) m.emissive.setRGB(0, 0, 0);
+          if ('emissiveIntensity' in m) m.emissiveIntensity = 0;
+          if (m.color) m.color.setHex(/road|asphalt|driveway|pavement/.test(name) ? 0x77797b : 0x858581);
+          m.roughness = Math.max(m.roughness || 0, 0.82);
+          m.metalness = 0;
+          m.needsUpdate = true;
+        });
+        o.receiveShadow = true;
+      });
+      console.info('[FTTH] Outdoor road/ground materials normalized.');
+    }
+
+    /* Place the player in clear road space, away from the perimeter fence, facing the office. */
+    applyFTTHOutdoorRoadSpawn(level, model) {
+      model.updateMatrixWorld(true);
+      const sceneBox = new THREE.Box3().setFromObject(model);
+      const sceneSize = sceneBox.getSize(new THREE.Vector3());
+      const roadNodes = [];
+      const officeNodes = [];
+      const floorNodes = [];
+      model.traverse((o) => {
+        if (!o.isMesh || !o.visible) return;
+        const name = String(o.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+        const box = new THREE.Box3().setFromObject(o);
+        if (box.isEmpty()) return;
+        const size = box.getSize(new THREE.Vector3());
+        const area = size.x * size.z;
+        if (area > 25 && size.y < Math.max(0.3, sceneSize.y * 0.02) &&
+            box.getCenter(new THREE.Vector3()).y <= sceneBox.min.y + Math.max(0.8, sceneSize.y * 0.06)) {
+          floorNodes.push({ object: o, box, area });
+        }
+        if (/road|asphalt|driveway|access lane|carriageway|pavement/.test(name) && area > 4) {
+          roadNodes.push({ object: o, box, area });
+        }
+        if (/central office|centraloffice|olt|office|server building|building/.test(name)) {
+          officeNodes.push({ object: o, box, area });
+        }
+      });
+
+      roadNodes.sort((a, b) => b.area - a.area);
+      floorNodes.sort((a, b) => b.area - a.area);
+      officeNodes.sort((a, b) => b.area - a.area);
+      const road = roadNodes[0] || floorNodes[0] || null;
+      const areaBox = road ? road.box : sceneBox;
+      const areaSize = areaBox.getSize(new THREE.Vector3());
+      const officeCenter = officeNodes.length
+        ? officeNodes[0].box.getCenter(new THREE.Vector3())
+        : sceneBox.getCenter(new THREE.Vector3());
+
+      const insetX = Math.min(areaSize.x * 0.18, Math.max(1.5, APP_CONFIG.playerRadius * 3));
+      const insetZ = Math.min(areaSize.z * 0.18, Math.max(1.5, APP_CONFIG.playerRadius * 3));
+      const minX = areaBox.min.x + insetX;
+      const maxX = areaBox.max.x - insetX;
+      const minZ = areaBox.min.z + insetZ;
+      const maxZ = areaBox.max.z - insetZ;
+      const groundRay = new THREE.Raycaster();
+      const obstacleRay = new THREE.Raycaster();
+      const down = new THREE.Vector3(0, -1, 0);
+      const directions = [
+        new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0),
+        new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1),
+        new THREE.Vector3(0.707,0,0.707), new THREE.Vector3(-0.707,0,0.707),
+        new THREE.Vector3(0.707,0,-0.707), new THREE.Vector3(-0.707,0,-0.707)
+      ];
+      let best = null;
+      const xSteps = 11, zSteps = 11;
+      for (let ix = 0; ix < xSteps; ix++) {
+        for (let iz = 0; iz < zSteps; iz++) {
+          const x = THREE.MathUtils.lerp(minX, maxX, (ix + 0.5) / xSteps);
+          const z = THREE.MathUtils.lerp(minZ, maxZ, (iz + 0.5) / zSteps);
+          groundRay.set(new THREE.Vector3(x, sceneBox.max.y + 1, z), down);
+          groundRay.far = Math.max(10, sceneSize.y + 10);
+          const floorHit = groundRay.intersectObject(model, true).find((hit) => {
+            if (!hit.object.visible || hit.object.userData.isOutline) return false;
+            if (hit.face) {
+              const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+              if (normal.y < 0.72) return false;
+            }
+            return true;
+          });
+          if (!floorHit) continue;
+          const eyeY = floorHit.point.y + level.eyeHeight * 0.55;
+          let clearance = 3.2;
+          for (const dir of directions) {
+            obstacleRay.set(new THREE.Vector3(x, eyeY, z), dir);
+            obstacleRay.far = 2.8;
+            const hit = obstacleRay.intersectObject(model, true).find((h) =>
+              h.object.visible && !h.object.userData.isOutline &&
+              h.object !== floorHit.object && !h.object.getObjectById(floorHit.object.id)
+            );
+            if (hit) clearance = Math.min(clearance, hit.distance);
+          }
+          const officeDistance = Math.hypot(officeCenter.x - x, officeCenter.z - z);
+          const score = clearance * 5 - officeDistance * 0.012;
+          if (!best || score > best.score) best = { x, z, y: floorHit.point.y, score, clearance };
+        }
+      }
+
+      if (!best) {
+        const c = areaBox.getCenter(new THREE.Vector3());
+        best = { x: c.x, z: c.z, y: sceneBox.min.y, clearance: 0 };
+      }
+      const spawn = new THREE.Vector3(best.x, best.y + level.eyeHeight, best.z);
+      level.floorY = best.y;
+      level.spawnPosition.copy(spawn);
+      const look = officeCenter.clone().sub(spawn);
+      level.spawnYaw = look.lengthSq() > 0.0001 ? Math.atan2(look.x, look.z) : 0;
+      level.spawnPitch = 0;
+      level.startCameraName = 'FTTH Road Start';
+      const pad = APP_CONFIG.playerRadius + 0.5;
+      level.roomBounds.min.x = Math.min(level.roomBounds.min.x, spawn.x - pad);
+      level.roomBounds.max.x = Math.max(level.roomBounds.max.x, spawn.x + pad);
+      level.roomBounds.min.z = Math.min(level.roomBounds.min.z, spawn.z - pad);
+      level.roomBounds.max.z = Math.max(level.roomBounds.max.z, spawn.z + pad);
+      console.info('[FTTH] Road spawn:', level.spawnPosition.toArray(), 'clearance:', best.clearance,
+        'road/floor mesh:', road && road.object.name);
+      return true;
+    }
+
     /* Automatically place the player just outside the main gate/entrance when no authored start camera is configured. */
     applyGateSpawn(level, model) {
       const sceneBox = new THREE.Box3().setFromObject(model);
@@ -2653,11 +2799,14 @@
       const spawnMode = (cfg && cfg.spawnMode) || (isServerRoomAsset ? 'interior-room' : 'auto');
       const camName = spawnMode === 'interior-room'
         ? (this.applyInteriorRoomSpawn(level, model), level.startCameraName)
-        : spawnMode === 'entrance'
-          ? (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg))
-          : ((cfg && cfg.startCamera)
-            ? this.applyStartCamera(level, model, cfg)
-            : (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg)));
+        : spawnMode === 'outdoor-road'
+          ? (this.applyFTTHOutdoorRoadSpawn(level, model), level.startCameraName)
+          : spawnMode === 'entrance'
+            ? (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg))
+            : ((cfg && cfg.startCamera)
+              ? this.applyStartCamera(level, model, cfg)
+              : (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg)));
+      if (spawnMode === 'outdoor-road') this.normalizeFTTHOutdoorMaterials(model);
 
       if (gltf.animations && gltf.animations.length > 0) {
         level.mixer = new THREE.AnimationMixer(model);

@@ -1,31 +1,17 @@
 {
   "title": "FTTH - Fiber To The Home",
   "project": "FTTH",
-  "description": "Interactive 3D walkthrough of a Fiber To The Home network.",
-  "assets": [
-    {
-      "id": "environment",
-      "label": "Environment",
-      "path": "Assets/Environment.glb",
-      "purpose": "Outdoor environment and streets"
-    },
-    {
-      "id": "central-office",
-      "label": "Central Office",
-      "path": "Assets/CentralOffice.glb",
-      "purpose": "OLT and central office equipment"
-    },
-    {
-      "id": "house",
-      "label": "House",
-      "path": "Assets/House.glb",
-      "purpose": "Customer premises and ONT/router"
-    }
+  "description": "Interactive 3D walkthrough from the central office to the customer premises.",
+  "rooms": [
+    { "id": "central-office", "label": "Central Office", "path": "Assets/CentralOffice.glb", "spawnMode": "interior-room", "purpose": "OLT and central-office server room" },
+    { "id": "environment", "label": "Outdoor Network", "path": "Assets/Environment.glb", "spawnMode": "entrance", "purpose": "Outdoor fibre routes and distribution network" },
+    { "id": "house", "label": "Customer Premises", "path": "Assets/House.glb", "spawnMode": "entrance", "purpose": "Customer home, ONT and router" }
   ],
   "controls": {
     "move": "WASD / Arrow keys",
-    "look": "Mouse",
+    "run": "Shift",
+    "look": "Mouse drag or pointer lock",
     "inspect": "Click an object",
-    "help": "U"
+    "reset": "Reset View"
   }
 }

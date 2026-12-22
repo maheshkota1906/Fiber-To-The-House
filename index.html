@@ -2116,17 +2116,20 @@
         "central-office": {
           path: "Assets/CentralOffice.glb",
           title: "FTTH Central Office · Server Room",
-          subtitle: "Loading OLT and central-office equipment..."
+          subtitle: "Loading OLT and central-office equipment...",
+          spawnMode: "interior-room"
         },
         "environment": {
           path: "Assets/Environment.glb",
           title: "FTTH Outdoor Environment",
-          subtitle: "Loading the FTTH outdoor network environment..."
+          subtitle: "Loading the FTTH outdoor network environment...",
+          spawnMode: "entrance"
         },
         "house": {
           path: "Assets/House.glb",
           title: "FTTH Customer Premises",
-          subtitle: "Loading the customer house and ONT environment..."
+          subtitle: "Loading the customer house and ONT environment...",
+          spawnMode: "entrance"
         }
       };
       const room = rooms[roomKey];
@@ -2166,7 +2169,7 @@
         await this.parseAndSetup(
           buffer,
           basePath,
-          { title: room.title, eyeHeight: 1.55 },
+          { title: room.title, eyeHeight: 1.55, spawnMode: room.spawnMode },
           fileName
         );
         this.scheduleEnvironmentEnhancement();
@@ -2647,11 +2650,14 @@
       // For uploaded GLBs, prefer the detected main gate/entrance unless the
       // designer explicitly supplied a startCamera in the config.
       const isServerRoomAsset = /(?:ServerRoom_Optimized_under25MB|CentralOffice)\.glb/i.test(String(fileName || ''));
-      const camName = isServerRoomAsset
+      const spawnMode = (cfg && cfg.spawnMode) || (isServerRoomAsset ? 'interior-room' : 'auto');
+      const camName = spawnMode === 'interior-room'
         ? (this.applyInteriorRoomSpawn(level, model), level.startCameraName)
-        : ((cfg && cfg.startCamera)
-          ? this.applyStartCamera(level, model, cfg)
-          : (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg)));
+        : spawnMode === 'entrance'
+          ? (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg))
+          : ((cfg && cfg.startCamera)
+            ? this.applyStartCamera(level, model, cfg)
+            : (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg)));
 
       if (gltf.animations && gltf.animations.length > 0) {
         level.mixer = new THREE.AnimationMixer(model);

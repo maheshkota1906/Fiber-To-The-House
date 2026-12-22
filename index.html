@@ -2172,6 +2172,7 @@
           { title: room.title, eyeHeight: 1.55, spawnMode: room.spawnMode },
           fileName
         );
+        if (this.currentLevel) this.currentLevel.ftthRoomKey = roomKey;
         if (roomKey === 'environment' && this.renderer) {
           this.renderer.toneMappingExposure = 0.68;
         } else if (this.renderer) {
@@ -2678,6 +2679,34 @@
       const spawn = new THREE.Vector3(best.x,best.y+level.eyeHeight,best.z);
       level.floorY = best.y;
       level.spawnPosition.copy(spawn);
+
+      // Store a gate-side interaction target and add a visible floor marker.
+      const entryPoint = (gate ? gate.center.clone() : frontPoint.clone())
+        .addScaledVector(outward, gate ? 1.15 : 1.5);
+      entryPoint.y = best.y + 0.035;
+      level.ftthRoomKey = 'environment';
+      level.ftthOfficeEntryPoint = entryPoint.clone();
+      if (level.ftthOfficeMarker) level.rootGroup.remove(level.ftthOfficeMarker);
+      const marker = new THREE.Group();
+      marker.name = 'FTTH_Central_Office_Entry_Highlight';
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.85, 0.055, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0x27d9ff, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.055;
+      marker.add(ring);
+      const inner = new THREE.Mesh(
+        new THREE.CircleGeometry(0.72, 48),
+        new THREE.MeshBasicMaterial({ color: 0x16bde8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide })
+      );
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.025;
+      marker.add(inner);
+      marker.position.copy(entryPoint);
+      level.rootGroup.add(marker);
+      level.ftthOfficeMarker = marker;
+
       const look = modernCenter.clone().sub(spawn);
       level.spawnYaw = Math.atan2(look.x,look.z);
       level.spawnPitch = 0;
@@ -5850,9 +5879,25 @@
 
       if ((this.frame++ & 1) === 0) this.updateHover();
       this.updateLadderPrompt();
+      this.updateFTTHOfficePrompt();
       if (this.currentState === AppState.INSPECT) this.updateCalloutPosition();
 
       this.renderer.render(this.scene, this.camera);
+    }
+
+    updateFTTHOfficePrompt() {
+      const prompt = document.getElementById('ftth-office-prompt');
+      if (!prompt) return;
+      const level = this.currentLevel;
+      if (!level || level.ftthRoomKey !== 'environment' || !level.ftthOfficeEntryPoint ||
+          this.currentState !== AppState.EXPLORE) {
+        prompt.hidden = true;
+        return;
+      }
+      const dx = this.camera.position.x - level.ftthOfficeEntryPoint.x;
+      const dz = this.camera.position.z - level.ftthOfficeEntryPoint.z;
+      const distance = Math.hypot(dx, dz);
+      prompt.hidden = distance > 2.15;
     }
 
     updateLocomotion(delta) {
@@ -6760,45 +6805,76 @@
     </style>
   </section>
 
+  <style>
+    #site-selection-screen{display:none!important}
+    #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
+    #ftth-office-prompt[hidden]{display:none!important}
+    #ftth-office-prompt span{display:flex;flex-direction:column;gap:3px}
+    #ftth-office-prompt strong{font:800 15px Outfit,Inter,sans-serif;letter-spacing:.02em}
+    #ftth-office-prompt small{color:#a8c9d8;font-size:10px}
+    #ftth-office-enter{border:0;border-radius:9px;padding:11px 15px;background:#20c5ed;color:#05202c;font:800 11px Inter,sans-serif;letter-spacing:.04em;cursor:pointer}
+    #ftth-office-enter:disabled{opacity:.6;cursor:wait}
+    @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
+  </style>
+  <div id="ftth-office-prompt" hidden role="dialog" aria-label="Central Office entrance">
+    <span><strong>Central Office</strong><small>You are at the entrance</small></span>
+    <button id="ftth-office-enter" type="button">ENTER CENTRAL OFFICE</button>
+  </div>
   <script>
     (() => {
       const enterButton = document.getElementById("sp-enter");
-      const roomScreen = document.getElementById("site-selection-screen");
-      if (!enterButton || !roomScreen) return;
+      const officeButton = document.getElementById("ftth-office-enter");
+      const prompt = document.getElementById("ftth-office-prompt");
+      let loading = false;
 
-      enterButton.addEventListener("click", event => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        roomScreen.classList.add("is-open");
-        roomScreen.setAttribute("aria-hidden", "false");
-      }, true);
-
-      roomScreen.querySelectorAll("[data-ftth-room]").forEach(button => {
-        button.addEventListener("click", async () => {
-          if (button.disabled) return;
+      if (enterButton) {
+        enterButton.addEventListener("click", async event => {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (loading) return;
           const app = window.app;
           if (!app || typeof app.openFTTHRoom !== "function") {
             alert("The FTTH walkthrough is still starting. Please try again.");
             return;
           }
-          const label = button.querySelector(".ots-site-copy small");
-          const original = label ? label.textContent : "";
-          button.disabled = true;
-          if (label) label.textContent = "Loading 3D room…";
-          button.setAttribute("aria-busy", "true");
+          loading = true;
+          const label = document.getElementById("sp-cta");
+          if (label) label.textContent = "Loading Outdoor Environment…";
+          enterButton.disabled = true;
           try {
-            const loaded = await app.openFTTHRoom(button.dataset.ftthRoom);
-            if (!loaded && label) label.textContent = "Could not load. Check the GLB file in Assets.";
+            await app.openFTTHRoom("environment");
           } catch (error) {
-            console.error("[FTTH] Room selection failed:", error);
-            if (label) label.textContent = "Could not load. Please check the GLB file.";
+            console.error("[FTTH] Could not load outdoor environment:", error);
+            alert("Could not load the Outdoor Environment. Please check Assets/Environment.glb.");
           } finally {
-            button.disabled = false;
-            button.removeAttribute("aria-busy");
-            if (label && label.textContent === "Loading 3D room…") label.textContent = original;
+            loading = false;
+            enterButton.disabled = false;
+            if (label) label.textContent = "Enter the Site";
+          }
+        }, true);
+      }
+
+      if (officeButton) {
+        officeButton.addEventListener("click", async () => {
+          if (loading) return;
+          const app = window.app;
+          if (!app || typeof app.openFTTHRoom !== "function") return;
+          loading = true;
+          officeButton.disabled = true;
+          officeButton.textContent = "LOADING…";
+          if (prompt) prompt.hidden = true;
+          try {
+            await app.openFTTHRoom("central-office");
+          } catch (error) {
+            console.error("[FTTH] Could not enter Central Office:", error);
+            alert("Could not load the Central Office. Please check Assets/CentralOffice.glb.");
+          } finally {
+            loading = false;
+            officeButton.disabled = false;
+            officeButton.textContent = "ENTER CENTRAL OFFICE";
           }
         });
-      });
+      }
     })();
   </script>
 

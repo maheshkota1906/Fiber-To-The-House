@@ -1536,68 +1536,114 @@
       window.addEventListener('resize', this.onWindowResize.bind(this));
     }
 
-    /* Smooth anatomical procedural right hand: no external GLB required. */
+    /* Compact first-person hand. Finger segments are linked at real joint pivots. */
     createDesktopVRHand() {
       if (!this.camera || this.vrHand) return;
       const hand = this.vrHand = new THREE.Group();
-      hand.name = 'FTTH_Anatomical_FirstPerson_Hand';
-      hand.position.set(0.34, -0.31, -0.78);
-      hand.rotation.set(-0.10, -0.18, -0.08);
-      hand.scale.setScalar(0.92);
-      const skin = new THREE.MeshStandardMaterial({ color: 0xc98e70, roughness: 0.78 });
-      const skinLight = new THREE.MeshStandardMaterial({ color: 0xd9a184, roughness: 0.8 });
-      const nailMat = new THREE.MeshStandardMaterial({ color: 0xe8c2b2, roughness: 0.42 });
-      const sleeve = new THREE.MeshStandardMaterial({ color: 0x172b3b, roughness: 0.72 });
-      const seam = new THREE.MeshStandardMaterial({ color: 0x20c5ed, emissive: 0x087b9b, emissiveIntensity: 0.22 });
-      const ellipsoid = (parent, p, sc, mat, w=24, h=16) => {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(1,w,h),mat);
-        m.position.set(...p); m.scale.set(...sc); m.frustumCulled=false; parent.add(m); return m;
+      hand.name = 'FTTH_FirstPerson_Hand';
+      hand.position.set(0.29, -0.27, -0.62);
+      hand.rotation.set(-0.08, -0.12, -0.10);
+      hand.scale.setScalar(0.78);
+
+      const skin = new THREE.MeshStandardMaterial({ color: 0xc98e70, roughness: 0.82 });
+      const skinShade = new THREE.MeshStandardMaterial({ color: 0xb8795f, roughness: 0.86 });
+      const nailMat = new THREE.MeshStandardMaterial({ color: 0xe8c5b8, roughness: 0.48 });
+      const sleeve = new THREE.MeshStandardMaterial({ color: 0x263e50, roughness: 0.78 });
+
+      const oval = (parent, pos, scale, material, w=24, h=16) => {
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(1,w,h), material);
+        mesh.position.set(pos[0],pos[1],pos[2]);
+        mesh.scale.set(scale[0],scale[1],scale[2]);
+        mesh.frustumCulled = false;
+        parent.add(mesh);
+        return mesh;
       };
-      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.068,0.092,0.24,24),skin);
-      forearm.rotation.x=Math.PI/2; forearm.position.set(0,-0.006,0.225); hand.add(forearm);
-      ellipsoid(hand,[0,0,0.105],[0.082,0.068,0.115],skin);
-      ellipsoid(hand,[0,0.002,-0.005],[0.116,0.060,0.155],skin,32,20);
-      ellipsoid(hand,[-0.073,-0.004,0.035],[0.047,0.052,0.083],skinLight);
-      ellipsoid(hand,[0.075,-0.003,-0.025],[0.038,0.046,0.075],skin);
-      const makeBone = (parent,len,r1,r2) => {
-        const g=new THREE.Group();
-        const tube=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,len,16),skin);
-        tube.rotation.x=-Math.PI/2; tube.position.z=-len*0.5; g.add(tube);
-        ellipsoid(g,[0,0,-len*0.5],[Math.max(r1,r2)*0.98,Math.max(r1,r2)*0.92,len*0.58],skin,20,14);
-        ellipsoid(g,[0,0,-len],[r2*1.03,r2*0.96,r2*1.02],skinLight,16,12);
-        parent.add(g); return g;
+      const capsuleSegment = (parent, length, radius) => {
+        const pivot = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(radius, Math.max(0.006,length-radius*2), 6, 12),
+          skin
+        );
+        body.rotation.x = -Math.PI/2;
+        body.position.z = -length*0.5;
+        pivot.add(body);
+        oval(pivot,[0,0,-length],[radius*0.96,radius*0.96,radius*1.02],skinShade,16,12);
+        parent.add(pivot);
+        return pivot;
       };
-      this.vrHandFingers=[]; this.vrHandFingerJoints=[]; this.vrHandIndexRoot=null; this.vrHandIndexTip=null;
-      const defs=[
-        {x:-0.079,spread:-0.10,lengths:[0.052,0.040,0.030],r:0.014},
-        {x:-0.026,spread:-0.025,lengths:[0.061,0.046,0.034],r:0.015},
-        {x:0.029,spread:0.035,lengths:[0.055,0.042,0.031],r:0.014},
-        {x:0.078,spread:0.11,lengths:[0.043,0.033,0.025],r:0.012}
+
+      // A short wrist and cuff; deliberately no long, oversized forearm.
+      const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.043,0.052,0.085,20),skin);
+      wrist.rotation.x = Math.PI/2;
+      wrist.position.z = 0.105;
+      hand.add(wrist);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052,0.055,0.065,20),sleeve);
+      cuff.rotation.x = Math.PI/2;
+      cuff.position.z = 0.16;
+      hand.add(cuff);
+
+      // Palm: broad at the knuckles, tapering toward the wrist.
+      oval(hand,[0,0,-0.005],[0.083,0.035,0.105],skin,32,20);
+      oval(hand,[0,0.018,-0.045],[0.075,0.018,0.060],skinShade,28,16);
+
+      this.vrHandFingerJoints = [];
+      this.vrHandIndexRoot = null;
+      this.vrHandIndexTip = null;
+      const fingers = [
+        {x:-0.060, length:[0.040,0.030,0.023], r:0.0120},
+        {x:-0.020, length:[0.047,0.034,0.025], r:0.0130},
+        {x: 0.022, length:[0.044,0.032,0.024], r:0.0125},
+        {x: 0.060, length:[0.034,0.026,0.020], r:0.0110}
       ];
-      defs.forEach((d,i)=>{
-        const root=new THREE.Group(); root.position.set(d.x,0.002,-0.105); root.rotation.y=d.spread; hand.add(root);
-        ellipsoid(root,[0,0,-0.005],[d.r*1.25,d.r*1.15,d.r*1.2],skinLight,16,12);
-        const joints=[]; let parent=root;
-        d.lengths.forEach((len,j)=>{
-          const rad=d.r*(1-j*0.19); const seg=makeBone(parent,len,rad,rad*0.86); joints.push(seg);
-          if(j===2) ellipsoid(seg,[0,rad*0.72,-len*0.78],[rad*0.55,0.006,len*0.22],nailMat,16,10);
-          parent=seg;
+      fingers.forEach((def,index) => {
+        const root = new THREE.Group();
+        root.position.set(def.x,0.002,-0.083);
+        root.rotation.y = (index-1.5)*0.055;
+        hand.add(root);
+        oval(root,[0,0,-0.004],[def.r*1.2,def.r*1.1,def.r*1.35],skinShade,16,12);
+        const joints = [];
+        let parent = root;
+        def.length.forEach((length,part) => {
+          const pivot = capsuleSegment(parent,length,def.r*(1-part*0.13));
+          // Each next joint starts at the previous segment's fingertip.
+          const next = new THREE.Group();
+          next.position.z = -length;
+          pivot.add(next);
+          if (part === 2) {
+            oval(next,[0,0.009,-0.009],[def.r*0.68,0.004,0.014],nailMat,16,10);
+          }
+          joints.push(pivot);
+          parent = next;
         });
-        this.vrHandFingers.push(root); this.vrHandFingerJoints.push(joints);
-        if(i===0){this.vrHandIndexRoot=root;this.vrHandIndexTip=joints[2];}
+        this.vrHandFingerJoints.push(joints);
+        if (index === 1) {
+          this.vrHandIndexRoot = root;
+          this.vrHandIndexTip = joints[2];
+        }
       });
-      const thumb=new THREE.Group(); thumb.position.set(-0.103,-0.002,0.045);
-      thumb.rotation.set(-0.12,-0.82,-0.34); hand.add(thumb);
-      ellipsoid(thumb,[0,0,-0.018],[0.035,0.039,0.055],skin);
-      this.vrHandThumbA=makeBone(thumb,0.070,0.031,0.025);
-      this.vrHandThumbB=makeBone(this.vrHandThumbA,0.055,0.025,0.018);
-      ellipsoid(this.vrHandThumbB,[0,0,-0.050],[0.018,0.019,0.025],skinLight);
-      const cuff=new THREE.Mesh(new THREE.CylinderGeometry(0.073,0.081,0.12,24),sleeve);
-      cuff.rotation.x=Math.PI/2; cuff.position.set(0,-0.004,0.305); hand.add(cuff);
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(0.074,0.004,8,32),seam);
-      ring.rotation.x=Math.PI/2; ring.position.set(0,-0.004,0.255); hand.add(ring);
-      hand.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.renderOrder=5;}});
-      this.camera.add(hand); this.vrHandPress=0; this.vrHandTarget=0; this.vrHandWalkPhase=0;
+
+      // Thumb branches from the side of the palm and points across the fingers.
+      const thumbRoot = new THREE.Group();
+      thumbRoot.position.set(-0.078,-0.001,-0.005);
+      thumbRoot.rotation.set(0.10,-0.58,-0.62);
+      hand.add(thumbRoot);
+      oval(thumbRoot,[0,0,-0.018],[0.027,0.026,0.040],skin,20,14);
+      const thumbA = capsuleSegment(thumbRoot,0.052,0.022);
+      const thumbB = new THREE.Group();
+      thumbB.position.z = -0.052;
+      thumbA.add(thumbB);
+      capsuleSegment(thumbB,0.040,0.017);
+
+      hand.traverse(object => {
+        if (object.isMesh) {
+          object.frustumCulled = false;
+          object.renderOrder = 5;
+        }
+      });
+      this.camera.add(hand);
+      this.vrHandPress = 0;
+      this.vrHandTarget = 0;
+      this.vrHandWalkPhase = 0;
     }
     setVRHandPressed(pressed) { this.vrHandTarget=pressed?1:0; }
     updateVRHand(delta) {

@@ -1480,10 +1480,6 @@
 
       this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 120);
       this.camera.rotation.order = 'YXZ'; // Yaw then pitch
-      this.createDesktopVRHand();
-      // The first-person hand is a child of the camera. Add the camera to the
-      // scene graph so Three.js traverses and renders its attached hand meshes.
-      this.scene.add(this.camera);
       this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       this.renderer.setSize(window.innerWidth, window.innerHeight);      this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1535,15 +1531,6 @@
       this.setupLighting();
       window.addEventListener('resize', this.onWindowResize.bind(this));
     }
-
-    /* Desktop hand overlay disabled at the user's request. */
-    createDesktopVRHand() {
-      this.vrHands = null;
-      this.vrLeftHand = null;
-      this.vrRightHand = null;
-    }
-    setVRHandPressed(pressed) {}
-    updateVRHand(delta) {}
 
     scheduleEnvironmentEnhancement() {
       if (this._environmentEnhancementScheduled || this.hdriBackground) return;
@@ -4154,8 +4141,7 @@
 
         this.pointerDownPos.x = e.clientX;
         this.pointerDownPos.y = e.clientY;
-        if (this.currentState === AppState.EXPLORE) this.setVRHandPressed(true);
-
+  
         if (this.currentState === AppState.EXPLORE) {
           this.isMouseDraggingLook = true;
           this.mousePrev.x = e.clientX;
@@ -4217,8 +4203,7 @@
       window.addEventListener('pointerup', (e) => {
         if (e.pointerType === 'touch') return;
         if (e.button !== 0) return;
-        this.setVRHandPressed(false);
-
+  
         const dragDist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
 
         // Raycast selection only on a true click (drag distance < 6px) directly on the 3D canvas.
@@ -5851,7 +5836,6 @@
       }
 
       // First-person hand pose follows walking and mouse click input.
-      this.updateVRHand(delta);
 
       // Animate ATS cabinet doors independently of embedded GLB clips.
       this.updateAtsDoorAnimation(delta);

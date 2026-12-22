@@ -2628,6 +2628,8 @@
             return true;
           });
           if (!floorHit) continue;
+          // Reject roofs, raised platforms and fence tops; the player must start on site-level road/ground.
+          if (floorHit.point.y > sceneBox.min.y + Math.max(2, sceneSize.y * 0.12)) continue;
           const eyeY = floorHit.point.y + level.eyeHeight * 0.55;
           let clearance = 3.2;
           for (const dir of directions) {

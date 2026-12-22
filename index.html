@@ -2682,7 +2682,7 @@
 
       // Store a gate-side interaction target and add a visible floor marker.
       const entryPoint = (gate ? gate.center.clone() : frontPoint.clone())
-        .addScaledVector(outward, gate ? 1.15 : 1.5);
+        .addScaledVector(outward, gate ? 0.2 : 1.5);
       entryPoint.y = best.y + 0.035;
       level.ftthRoomKey = 'environment';
       level.ftthOfficeEntryPoint = entryPoint.clone();
@@ -5897,7 +5897,7 @@
       const dx = this.camera.position.x - level.ftthOfficeEntryPoint.x;
       const dz = this.camera.position.z - level.ftthOfficeEntryPoint.z;
       const distance = Math.hypot(dx, dz);
-      prompt.hidden = distance > 2.15;
+      prompt.hidden = distance > 1.65;
     }
 
     updateLocomotion(delta) {

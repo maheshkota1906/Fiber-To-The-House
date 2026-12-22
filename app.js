@@ -11,9 +11,15 @@
   let scene, camera, renderer, clock, raycaster, mouse;
   let loaded = new Map(), selected = null, highlightedMaterials = [];
   let yaw = 0, pitch = 0, dragging = false, pointerDown = null;
-  let lastPointer = {x:0,y:0}, pointerActive = false;
+  let lastX = 0, lastY = 0;
   const keys = Object.create(null);
-  const state = { speed: 4.2, eyeHeight: 1.7, spawn: new THREE.Vector3(0,1.7,5), entered:false };
+  const state = {
+    speed: 3.2,
+    eyeHeight: 1.7,
+    spawn: new THREE.Vector3(0,1.7,5),
+    entered:false,
+    centralOfficeFramed:false
+  };
 
   function init() {
     scene = new THREE.Scene();
@@ -86,18 +92,29 @@
 
   function bindMovement() {
     const canvas = renderer.domElement;
-    canvas.addEventListener("click", () => {
-      if (state.entered && !$("asset-panel").classList.contains("open") &&
-          $("help-panel").classList.contains("hidden")) canvas.requestPointerLock?.();
+    canvas.addEventListener("pointerdown", e => {
+      if (!state.entered || !$("help-panel").classList.contains("hidden") ||
+          $("asset-panel").classList.contains("open")) return;
+      dragging = false;
+      lastX = e.clientX;
+      lastY = e.clientY;
     });
-    document.addEventListener("pointerlockchange", () => {
-      pointerActive = document.pointerLockElement === canvas;
+    canvas.addEventListener("pointermove", e => {
+      if (!state.entered || e.buttons === 0 ||
+          !$("help-panel").classList.contains("hidden") ||
+          $("asset-panel").classList.contains("open")) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragging = true;
+      if (dragging) {
+        yaw -= dx * .003;
+        pitch = Math.max(-1.35, Math.min(1.35, pitch - dy * .003));
+      }
+      lastX = e.clientX;
+      lastY = e.clientY;
     });
-    document.addEventListener("mousemove", e => {
-      if (!pointerActive) return;
-      yaw -= e.movementX * .0022;
-      pitch -= e.movementY * .0022;
-      pitch = Math.max(-1.25,Math.min(1.25,pitch));
+    window.addEventListener("pointerup", () => {
+      setTimeout(() => { dragging = false; }, 0);
     });
   }
 
@@ -140,7 +157,12 @@
       });
       if (loaded.has(key)) scene.remove(loaded.get(key));
       loaded.set(key,root); scene.add(root);
-      if (loaded.size === 1) frameAll();
+      if (key === "central-office" && !state.centralOfficeFramed) {
+        frameCentralOffice(root);
+        state.centralOfficeFramed = true;
+      } else if (loaded.size === 1 && key !== "central-office") {
+        frameAll();
+      }
       updateAssetCount();
       hideLoading();
       toast(`${label || key} loaded successfully.`);
@@ -221,6 +243,35 @@
     pitch = 0;
   }
 
+  // Match Optical Transmission's server-room entry framing:
+  // derive the floor and room bounds from the CentralOffice GLB, then start
+  // just inside the room rather than outside the bounding-box centre.
+  function frameCentralOffice(root) {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root);
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const floorY = box.min.y;
+    const depth = Math.max(size.z, 1);
+    const width = Math.max(size.x, 1);
+
+    // Use the same forward-facing edge approach as the reference project's
+    // frameModel(), but keep the starting point nearer the room interior.
+    const inset = Math.min(Math.max(depth * 0.12, 1.2), depth * 0.32);
+    state.spawn.set(
+      center.x,
+      Math.max(floorY + state.eyeHeight, floorY + 0.5),
+      box.max.z - inset
+    );
+
+    camera.position.copy(state.spawn);
+    yaw = Math.PI;
+    pitch = 0;
+    camera.rotation.order = "YXZ";
+    camera.rotation.set(0, yaw, 0);
+  }
+
   function frameAll() {
     const box = new THREE.Box3();
     loaded.forEach(root=>box.expandByObject(root));
@@ -230,10 +281,17 @@
     state.spawn.set(center.x,box.min.y+state.eyeHeight,center.z+Math.max(max*1.15,6));
     camera.position.copy(state.spawn); yaw=Math.PI; pitch=0;
   }
-  function resetView() { if(loaded.size) frameAll(); else {camera.position.copy(state.spawn);yaw=0;pitch=0;} }
+  function resetView() {
+    const central = loaded.get("central-office");
+    if (central) frameCentralOffice(central);
+    else if(loaded.size) frameAll();
+    else {camera.position.copy(state.spawn);yaw=0;pitch=0;}
+  }
 
   function update(dt) {
-    if (!state.entered || !loaded.size || pointerActive===false) return;
+    if (!state.entered || !loaded.size ||
+        !$("help-panel").classList.contains("hidden") ||
+        $("asset-panel").classList.contains("open")) return;
     const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
     const strafe=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
     if (!forward && !strafe) return;

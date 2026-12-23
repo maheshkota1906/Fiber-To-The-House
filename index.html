@@ -6126,6 +6126,10 @@
         return false;
       }
 
+      // Customer House: ignore GLB mesh collision geometry inside the house.
+      // Keep the outer room bounds so the player cannot walk infinitely away.
+      if (this.currentLevel.ftthRoomKey === 'house') return true;
+
       // 2. Tower-top safety boundary. While the player is at ladder/platform
       // height, keep movement inside a compact area around the tower platform.
       // This is a movement boundary (not a visible rail), preventing the virtual

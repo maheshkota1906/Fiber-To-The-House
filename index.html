@@ -6155,14 +6155,12 @@
 
       // 1. Keep the existing outer room boundary.
       const bounds = this.currentLevel.roomBounds;
-      // Customer House: use a slightly expanded footprint and disable mesh blockers.
-      // This avoids invisible GLB collision meshes and tight perimeter clamping indoors.
-      if (this.currentLevel.ftthRoomKey === 'house') {
-        const houseMargin = 0.9;
-        return x >= bounds.min.x - houseMargin && x <= bounds.max.x + houseMargin &&
-          z >= bounds.min.z - houseMargin && z <= bounds.max.z + houseMargin;
-      }
-      if (x < bounds.min.x || x > bounds.max.x || z < bounds.min.z || z > bounds.max.z) {
+      // Keep the House inside its walkable footprint, with a small tolerance.
+      // Mesh colliders below remain active for structural walls and large obstacles.
+      const isCustomerHouse = this.currentLevel.ftthRoomKey === 'house';
+      const houseMargin = isCustomerHouse ? 0.35 : 0;
+      if (x < bounds.min.x - houseMargin || x > bounds.max.x + houseMargin ||
+          z < bounds.min.z - houseMargin || z > bounds.max.z + houseMargin) {
         return false;
       }
 
@@ -6187,7 +6185,23 @@
       // 3. TRUE MESH COLLISION.
       // The GLB render meshes are the collision geometry. There are no Box3
       // colliders and no extra clearance added around the authored meshes.
-      const meshes = this.currentLevel.meshColliders || [];
+      let meshes = this.currentLevel.meshColliders || [];
+      if (isCustomerHouse) {
+        // Retain collision against structural walls/large architectural pieces,
+        // but ignore small props, trim, handles and overlapping decorative meshes
+        // that can trap the player between assets.
+        meshes = meshes.filter((mesh) => {
+          if (!mesh || !mesh.geometry || mesh.userData.isWalkablePlatform) return false;
+          const box = new THREE.Box3().setFromObject(mesh);
+          if (box.isEmpty()) return false;
+          const size = box.getSize(new THREE.Vector3());
+          const horizontalSpan = Math.max(size.x, size.z);
+          const verticalSpan = size.y;
+          const name = String(mesh.name || '').toLowerCase();
+          if (/furniture|chair|sofa|table|cabinet|shelf|decor|plant|lamp|handle|knob|curtain|blind|rug|carpet|small|trim|molding/.test(name)) return false;
+          return verticalSpan >= 1.35 || horizontalSpan >= 1.8;
+        });
+      }
       const from = this.camera.position;
 
       // Server-room doorway portal: derive it from Product_Door itself.
@@ -6270,9 +6284,11 @@
       const openDoor = doorInteraction && doorInteraction.t > 0.82 ? doorInteraction.productDoorRoot : null;
 
       const ray = this._collisionRay || (this._collisionRay = new THREE.Raycaster());
-      const footprint = this.currentLevel.ftthRoomKey === 'environment'
-        ? Math.min(0.14, Math.max(0.08, APP_CONFIG.playerRadius * 0.5))
-        : Math.max(0.01, APP_CONFIG.playerRadius);
+      const footprint = isCustomerHouse
+        ? Math.min(0.16, Math.max(0.10, APP_CONFIG.playerRadius * 0.55))
+        : this.currentLevel.ftthRoomKey === 'environment'
+          ? Math.min(0.14, Math.max(0.08, APP_CONFIG.playerRadius * 0.5))
+          : Math.max(0.01, APP_CONFIG.playerRadius);
       const offsets = [
         [0, 0], [footprint, 0], [-footprint, 0],
         [0, footprint], [0, -footprint],

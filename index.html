@@ -1592,7 +1592,7 @@
 
       // Primary daylight sun
       const sunLight = new THREE.DirectionalLight(0xfff8ee, 0.95);
-      sunLight.position.set(8, 14, 6);
+      sunLight.position.set(-8, 14, -6); // Rotate daylight direction 180 degrees around the Y axis.
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
       sunLight.shadow.camera.near = 0.5;

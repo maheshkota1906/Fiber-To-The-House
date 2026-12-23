@@ -2168,7 +2168,7 @@
         await this.parseAndSetup(
           buffer,
           basePath,
-          { title: room.title, eyeHeight: 1.55, spawnMode: room.spawnMode },
+          { title: room.title, eyeHeight: roomKey === "house" ? 1.75 : 1.55, spawnMode: room.spawnMode },
           fileName
         );
         if (this.currentLevel) this.currentLevel.ftthRoomKey = roomKey;

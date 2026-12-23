@@ -362,7 +362,7 @@
     </div>
   </header>
 
-  <button id="site-switch-button" type="button" hidden>GO TO HA SITE <span aria-hidden="true">→</span></button>
+  <button id="site-switch-button" type="button" hidden>CHANGE AREA <span aria-hidden="true">→</span></button>
   <div id="site-identity-hud" role="status" aria-live="polite" hidden>
     <span class="site-identity-kicker">CURRENT LOCATION</span>
     <strong id="site-identity-code">AQ SITE</strong>
@@ -2194,7 +2194,7 @@
           roomScreen.setAttribute("aria-hidden", "true");
         }
         const switchButton = document.getElementById("site-switch-button");
-        if (switchButton) switchButton.hidden = true;
+        if (switchButton) { switchButton.hidden = false; switchButton.textContent = "CHANGE AREA →"; }
         const hud = document.getElementById("site-identity-hud");
         if (hud) hud.hidden = true;
         if (!this.isTouchCapableDevice && this.pointerControls) this.pointerControls.lock();
@@ -6810,7 +6810,6 @@
   </section>
 
   <style>
-    #site-selection-screen{display:none!important}
     #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
     #ftth-office-prompt[hidden]{display:none!important}
     #ftth-office-prompt span{display:flex;flex-direction:column;gap:3px}
@@ -6879,6 +6878,29 @@
           }
         });
       }
+
+      const areaScreen = document.getElementById("site-selection-screen");
+      const areaSwitch = document.getElementById("site-switch-button");
+      if (areaSwitch && areaScreen) {
+        areaSwitch.addEventListener("click", () => {
+          areaScreen.classList.add("is-open");
+          areaScreen.setAttribute("aria-hidden", "false");
+          if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+        });
+      }
+
+      document.querySelectorAll("[data-ftth-room]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          if (loading) return;
+          const app = window.app;
+          const roomKey = button.getAttribute("data-ftth-room");
+          if (!app || typeof app.openFTTHRoom !== "function" || !roomKey) return;
+          loading = true;
+          button.disabled = true;
+          try { await app.openFTTHRoom(roomKey); }
+          finally { loading = false; button.disabled = false; }
+        });
+      });
     })();
   </script>
 

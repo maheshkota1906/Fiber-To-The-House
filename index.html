@@ -2689,20 +2689,26 @@
       if (level.ftthOfficeMarker) level.rootGroup.remove(level.ftthOfficeMarker);
       const marker = new THREE.Group();
       marker.name = 'FTTH_Central_Office_Entry_Highlight';
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.85, 0.055, 10, 48),
-        new THREE.MeshBasicMaterial({ color: 0x27d9ff, transparent: true, opacity: 0.95, depthWrite: false })
+      // Vice City-style translucent locator beacon: magenta glass column
+      // rising from a soft circular ground footprint.
+      const beaconMaterial = new THREE.MeshBasicMaterial({
+        color: 0xff35df, transparent: true, opacity: 0.22,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+        side: THREE.DoubleSide, toneMapped: false
+      });
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.92, 3.6, 48, 1, true), beaconMaterial);
+      beacon.position.y = 1.8; beacon.renderOrder = 18; marker.add(beacon);
+      const beaconCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.48, 0.58, 3.5, 40, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xff8bf0, transparent: true, opacity: 0.075, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
       );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.055;
-      marker.add(ring);
-      const inner = new THREE.Mesh(
-        new THREE.CircleGeometry(0.72, 48),
-        new THREE.MeshBasicMaterial({ color: 0x16bde8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide })
-      );
-      inner.rotation.x = -Math.PI / 2;
-      inner.position.y = 0.025;
-      marker.add(inner);
+      beaconCore.position.y = 1.78; beaconCore.renderOrder = 19; marker.add(beaconCore);
+      const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.045, 10, 64),
+        new THREE.MeshBasicMaterial({ color: 0xff54e8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      baseRing.rotation.x = -Math.PI / 2; baseRing.position.y = 0.045; baseRing.renderOrder = 20; marker.add(baseRing);
+      const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.035, 10, 64),
+        new THREE.MeshBasicMaterial({ color: 0xffa0f3, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      topRing.rotation.x = -Math.PI / 2; topRing.position.y = 3.58; topRing.renderOrder = 20; marker.add(topRing);
       marker.position.copy(entryPoint);
       level.rootGroup.add(marker);
       level.ftthOfficeMarker = marker;
@@ -2784,18 +2790,23 @@
         if (level.ftthCustomerMarker) level.rootGroup.remove(level.ftthCustomerMarker);
         const customerMarker = new THREE.Group();
         customerMarker.name = 'FTTH_Customer_Premises_Entry_Highlight';
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.85,0.055,12,64),
-          new THREE.MeshBasicMaterial({color:0x27d9ff,transparent:true,opacity:1,depthWrite:false})
+          // Matching Vice City-style transparent magenta locator beacon.
+        const beacon = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.78, 0.92, 3.6, 48, 1, true),
+          new THREE.MeshBasicMaterial({color:0xff35df,transparent:true,opacity:0.22,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false})
         );
-        ring.rotation.x=-Math.PI/2; ring.position.y=0.07; ring.renderOrder=20;
-        customerMarker.add(ring);
-        const inner = new THREE.Mesh(
-          new THREE.CircleGeometry(0.72,64),
-          new THREE.MeshBasicMaterial({color:0x16bde8,transparent:true,opacity:0.18,depthWrite:false,side:THREE.DoubleSide})
+        beacon.position.y=1.8; beacon.renderOrder=18; customerMarker.add(beacon);
+        const beaconCore = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.48,0.58,3.5,40,1,true),
+          new THREE.MeshBasicMaterial({color:0xff8bf0,transparent:true,opacity:0.075,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,toneMapped:false})
         );
-        inner.rotation.x=-Math.PI/2; inner.position.y=0.035; inner.renderOrder=19;
-        customerMarker.add(inner);
+        beaconCore.position.y=1.78; beaconCore.renderOrder=19; customerMarker.add(beaconCore);
+        const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.92,0.045,10,64),
+          new THREE.MeshBasicMaterial({color:0xff54e8,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));
+        baseRing.rotation.x=-Math.PI/2; baseRing.position.y=0.045; baseRing.renderOrder=20; customerMarker.add(baseRing);
+        const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.78,0.035,10,64),
+          new THREE.MeshBasicMaterial({color:0xffa0f3,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));
+        topRing.rotation.x=-Math.PI/2; topRing.position.y=3.58; topRing.renderOrder=20; customerMarker.add(topRing);
         customerMarker.position.copy(entry);
         level.rootGroup.add(customerMarker);
         level.ftthCustomerMarker=customerMarker;

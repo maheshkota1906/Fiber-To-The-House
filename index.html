@@ -2689,9 +2689,9 @@
       if (level.ftthOfficeMarker) level.rootGroup.remove(level.ftthOfficeMarker);
       const marker = new THREE.Group();
       marker.name = 'FTTH_Central_Office_Entry_Highlight';
-      // Single translucent pink locator sphere, 0.5 m diameter.
+      // Single translucent pink locator cylinder, 0.5 m tall.
       const locator = new THREE.Mesh(
-        new THREE.SphereGeometry(0.25, 32, 24),
+        new THREE.CylinderGeometry(0.25, 0.25, 0.5, 40, 1, true),
         new THREE.MeshBasicMaterial({
           color: 0xff35df, transparent: true, opacity: 0.34,
           depthTest: false, depthWrite: false, side: THREE.DoubleSide,
@@ -2782,9 +2782,9 @@
         if (level.ftthCustomerMarker) level.rootGroup.remove(level.ftthCustomerMarker);
         const customerMarker = new THREE.Group();
         customerMarker.name = 'FTTH_Customer_Premises_Entry_Highlight';
-          // Single matching translucent pink locator sphere, 0.5 m diameter.
+          // Single matching translucent pink locator cylinder, 0.5 m tall.
         const locator = new THREE.Mesh(
-          new THREE.SphereGeometry(0.25, 32, 24),
+          new THREE.CylinderGeometry(0.25, 0.25, 0.5, 40, 1, true),
           new THREE.MeshBasicMaterial({
             color: 0xff35df, transparent: true, opacity: 0.34,
             depthTest: false, depthWrite: false, side: THREE.DoubleSide,

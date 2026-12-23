@@ -5924,18 +5924,25 @@
       const prompt = document.getElementById('ftth-office-prompt');
       if (!prompt) return;
       const level = this.currentLevel;
-      const target = level && level.ftthRoomKey === 'environment' ? (level.ftthCustomerEntryPoint || level.ftthOfficeEntryPoint) : null;
-      if (!target || this.currentState !== AppState.EXPLORE) { prompt.hidden = true; return; }
-      const dx = this.camera.position.x - target.x;
-      const dz = this.camera.position.z - target.z;
-      prompt.hidden = Math.hypot(dx, dz) > 1.65;
-      const isCustomer = !!level.ftthCustomerEntryPoint && target === level.ftthCustomerEntryPoint;
+      if (!level || level.ftthRoomKey !== 'environment' || this.currentState !== AppState.EXPLORE) {
+        prompt.hidden = true;
+        return;
+      }
+      const distanceTo = (point) => point ? Math.hypot(this.camera.position.x-point.x,this.camera.position.z-point.z) : Infinity;
+      const officeDistance = distanceTo(level.ftthOfficeEntryPoint);
+      const customerDistance = distanceTo(level.ftthCustomerEntryPoint);
+      const isCustomer = customerDistance < officeDistance;
+      const distance = Math.min(officeDistance,customerDistance);
+      prompt.hidden = distance > 1.65;
       const title = prompt.querySelector('strong');
       const subtitle = prompt.querySelector('small');
       const button = document.getElementById('ftth-office-enter');
       if (title) title.textContent = isCustomer ? 'Customer Premises' : 'Central Office';
       if (subtitle) subtitle.textContent = isCustomer ? 'Cottage entrance' : 'You are at the entrance';
-      if (button) { button.textContent = isCustomer ? 'ENTER CUSTOMER PREMISES' : 'ENTER CENTRAL OFFICE'; button.dataset.ftthTargetRoom = isCustomer ? 'house' : 'central-office'; }
+      if (button) {
+        button.textContent = isCustomer ? 'ENTER CUSTOMER PREMISES' : 'ENTER CENTRAL OFFICE';
+        button.dataset.ftthTargetRoom = isCustomer ? 'house' : 'central-office';
+      }
     }
 
     updateLocomotion(delta) {

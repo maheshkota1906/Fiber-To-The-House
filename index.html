@@ -362,7 +362,6 @@
     </div>
   </header>
 
-  <button id="site-switch-button" type="button" hidden>CHANGE AREA <span aria-hidden="true">→</span></button>
   <div id="site-identity-hud" role="status" aria-live="polite" hidden>
     <span class="site-identity-kicker">CURRENT LOCATION</span>
     <strong id="site-identity-code">AQ SITE</strong>
@@ -2193,8 +2192,6 @@
           roomScreen.classList.remove("is-open");
           roomScreen.setAttribute("aria-hidden", "true");
         }
-        const switchButton = document.getElementById("site-switch-button");
-        if (switchButton) { switchButton.hidden = false; switchButton.textContent = "CHANGE AREA →"; }
         const hud = document.getElementById("site-identity-hud");
         if (hud) hud.hidden = true;
         if (!this.isTouchCapableDevice && this.pointerControls) this.pointerControls.lock();
@@ -5891,15 +5888,18 @@
       const prompt = document.getElementById('ftth-office-prompt');
       if (!prompt) return;
       const level = this.currentLevel;
-      if (!level || level.ftthRoomKey !== 'environment' || !level.ftthOfficeEntryPoint ||
-          this.currentState !== AppState.EXPLORE) {
-        prompt.hidden = true;
-        return;
-      }
-      const dx = this.camera.position.x - level.ftthOfficeEntryPoint.x;
-      const dz = this.camera.position.z - level.ftthOfficeEntryPoint.z;
-      const distance = Math.hypot(dx, dz);
-      prompt.hidden = distance > 1.65;
+      const target = level && level.ftthRoomKey === 'environment' ? (level.ftthCustomerEntryPoint || level.ftthOfficeEntryPoint) : null;
+      if (!target || this.currentState !== AppState.EXPLORE) { prompt.hidden = true; return; }
+      const dx = this.camera.position.x - target.x;
+      const dz = this.camera.position.z - target.z;
+      prompt.hidden = Math.hypot(dx, dz) > 1.65;
+      const isCustomer = !!level.ftthCustomerEntryPoint && target === level.ftthCustomerEntryPoint;
+      const title = prompt.querySelector('strong');
+      const subtitle = prompt.querySelector('small');
+      const button = document.getElementById('ftth-office-enter');
+      if (title) title.textContent = isCustomer ? 'Customer Premises' : 'Central Office';
+      if (subtitle) subtitle.textContent = isCustomer ? 'Cottage entrance' : 'You are at the entrance';
+      if (button) { button.textContent = isCustomer ? 'ENTER CUSTOMER PREMISES' : 'ENTER CENTRAL OFFICE'; button.dataset.ftthTargetRoom = isCustomer ? 'house' : 'central-office'; }
     }
 
     updateLocomotion(delta) {
@@ -6880,15 +6880,6 @@
       }
 
       const areaScreen = document.getElementById("site-selection-screen");
-      const areaSwitch = document.getElementById("site-switch-button");
-      if (areaSwitch && areaScreen) {
-        areaSwitch.addEventListener("click", () => {
-          areaScreen.classList.add("is-open");
-          areaScreen.setAttribute("aria-hidden", "false");
-          if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-        });
-      }
-
       document.querySelectorAll("[data-ftth-room]").forEach((button) => {
         button.addEventListener("click", async () => {
           if (loading) return;

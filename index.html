@@ -2715,7 +2715,6 @@
       level.roomBounds.max.z = Math.max(level.roomBounds.max.z,spawn.z+pad);
       console.info('[FTTH] Front-of-Modern spawn:',level.spawnPosition.toArray(),
         'Modern:',modern.name,'gate:',gate && gate.object.name,'clearance:',best.clearance);
-      return true;
       // Find the Cottage in Environment.glb and place its entrance highlighter.
       let cottage = null, cottageBox = null;
       model.traverse((node) => {
@@ -2752,6 +2751,7 @@
         console.info('[FTTH] Customer Cottage entrance marker created:',cottage.name);
       } else console.warn('[FTTH] No object named Cottage found in Environment.glb.');
 
+      return true;
     }
 
     /* Automatically place the player just outside the main gate/entrance when no authored start camera is configured. */

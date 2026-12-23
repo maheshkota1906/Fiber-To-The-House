@@ -2811,7 +2811,36 @@
     addFTTHInfrastructureShowcase(model) {
       if (!this.currentLevel) return;
       const level = this.currentLevel;
+
+      // Create the teaching controls before building any 3D overlays. This keeps
+      // the panel available even if an optional ATS/cable object cannot be found.
+      let panel = document.getElementById('ftth-infrastructure-controls');
+      if (!panel) {
+        panel = document.createElement('section');
+        panel.id = 'ftth-infrastructure-controls';
+        panel.setAttribute('aria-label', 'FTTH teaching visibility controls');
+        panel.innerHTML = '<div class="ftth-infra-heading"><span>FTTH TEACHING VIEW</span><button type="button" id="ftth-infra-close" aria-label="Hide controls">×</button></div>' +
+          '<label><input id="ftth-wires-toggle" type="checkbox" checked><span><b>Underground fibre cables</b><small>Show cutaway trench and cable strands</small></span></label>' +
+          '<label><input id="ftth-ats-toggle" type="checkbox" checked><span><b>ATS highlight</b><small>Outline and component label</small></span></label>' +
+          '<p id="ftth-infra-status">Preparing teaching view…</p>';
+        document.body.appendChild(panel);
+      }
+      if (!document.getElementById('ftth-infrastructure-style')) {
+        const style = document.createElement('style');
+        style.id = 'ftth-infrastructure-style';
+        style.textContent = '#ftth-infrastructure-controls{position:fixed!important;right:18px!important;top:70px!important;z-index:2147483647!important;display:block;width:min(310px,calc(100vw - 28px));box-sizing:border-box;padding:14px 15px;border:1px solid rgba(49,210,245,.72);border-radius:14px;background:rgba(3,20,34,.97);color:#effbff;box-shadow:0 12px 34px rgba(0,0,0,.48);font:12px Inter,Arial,sans-serif;backdrop-filter:blur(12px);pointer-events:auto}#ftth-infrastructure-controls[hidden]{display:none!important}#ftth-infrastructure-controls .ftth-infra-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;color:#73e6ff;font-weight:800;letter-spacing:.12em;font-size:10px}#ftth-infra-close{border:0;background:transparent;color:#cdefff;font-size:22px;cursor:pointer}#ftth-infrastructure-controls label{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-top:1px solid rgba(150,220,240,.14);cursor:pointer}#ftth-infrastructure-controls input{width:17px;height:17px;margin:2px 0 0;accent-color:#16c9ef;flex:none}#ftth-infrastructure-controls b,#ftth-infrastructure-controls small{display:block}#ftth-infrastructure-controls b{font-size:12px;color:#f1fbff}#ftth-infrastructure-controls small{margin-top:3px;color:#9dbdca;font-size:10px;line-height:1.4}#ftth-infra-status{margin:8px 0 0;color:#8eeaff;font-size:10px;line-height:1.4}@media(max-width:620px){#ftth-infrastructure-controls{right:10px!important;top:64px!important;width:min(285px,calc(100vw - 20px));padding:11px 12px}}';
+        document.head.appendChild(style);
+      }
+      panel.hidden = false;
       if (level.ftthInfrastructureShowcase) {
+        const existingWires = panel.querySelector('#ftth-wires-toggle');
+        const existingAts = panel.querySelector('#ftth-ats-toggle');
+        if (existingWires) existingWires.onchange = () => { level.ftthInfrastructureShowcase.children[1].visible = existingWires.checked; };
+        if (existingAts) existingAts.onchange = () => { level.ftthInfrastructureShowcase.children[0].visible = existingAts.checked; };
+        const close = panel.querySelector('#ftth-infra-close');
+        if (close) close.onclick = () => { panel.hidden = true; };
+        return;
+      }
         const oldPanel = document.getElementById('ftth-infrastructure-controls');
         if (oldPanel) oldPanel.hidden = false;
         return;

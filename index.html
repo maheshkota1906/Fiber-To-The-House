@@ -2715,41 +2715,58 @@
       level.roomBounds.max.z = Math.max(level.roomBounds.max.z,spawn.z+pad);
       console.info('[FTTH] Front-of-Modern spawn:',level.spawnPosition.toArray(),
         'Modern:',modern.name,'gate:',gate && gate.object.name,'clearance:',best.clearance);
-      // Find the Cottage in Environment.glb and place its entrance highlighter.
+      // Find the Cottage and put the marker on the side facing the outdoor spawn.
       let cottage = null, cottageBox = null;
       model.traverse((node) => {
-        if (!node.name || node.isCamera || node.isLight || !/cottage/i.test(node.name)) return;
+        if (!node.name || node.isCamera || node.isLight || !/cottage|customer.?house/i.test(node.name)) return;
         const bounds = new THREE.Box3().setFromObject(node);
         if (bounds.isEmpty()) return;
         const size = bounds.getSize(new THREE.Vector3());
-        const score = size.x * size.y * size.z;
-        if (!cottage || score > cottage._ftthBoundsScore) {
-          cottage = node; cottageBox = bounds; cottage._ftthBoundsScore = score;
+        const volume = size.x * size.y * size.z;
+        if (!cottage || volume > cottage._ftthBoundsScore) {
+          cottage = node; cottageBox = bounds; cottage._ftthBoundsScore = volume;
         }
       });
       if (cottage && cottageBox) {
         const center = cottageBox.getCenter(new THREE.Vector3());
         const size = cottageBox.getSize(new THREE.Vector3());
-        const towardRoad = new THREE.Vector3(sceneCenter.x-center.x,0,sceneCenter.z-center.z);
-        if (towardRoad.lengthSq() < 0.001) towardRoad.set(0,0,1);
-        towardRoad.normalize();
-        const depth = Math.abs(towardRoad.x)*size.x*0.5 + Math.abs(towardRoad.z)*size.z*0.5;
-        const entry = center.clone().addScaledVector(towardRoad,depth+0.35);
-        entry.y = best.y + 0.035;
+        const towardSpawn = new THREE.Vector3(spawn.x-center.x,0,spawn.z-center.z);
+        if (towardSpawn.lengthSq() < 0.001) towardSpawn.set(0,0,1);
+        towardSpawn.normalize();
+        const halfDepth = Math.abs(towardSpawn.x)*size.x*0.5 + Math.abs(towardSpawn.z)*size.z*0.5;
+        const entry = center.clone().addScaledVector(towardSpawn,halfDepth+0.9);
+        const floorRay = new THREE.Raycaster();
+        floorRay.set(new THREE.Vector3(entry.x,sceneBox.max.y+3,entry.z),new THREE.Vector3(0,-1,0));
+        floorRay.far = Math.max(30,sceneBox.max.y-sceneBox.min.y+10);
+        const floorHit = floorRay.intersectObject(model,true).find(hit =>
+          hit.object.visible && !hit.object.userData.isOutline &&
+          (!hit.face || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y > 0.65)
+        );
+        entry.y = floorHit ? floorHit.point.y+0.045 : best.y+0.045;
         level.ftthCustomerEntryPoint = entry.clone();
+        if (level.ftthCustomerMarker) level.rootGroup.remove(level.ftthCustomerMarker);
         const customerMarker = new THREE.Group();
         customerMarker.name = 'FTTH_Customer_Premises_Entry_Highlight';
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85,0.055,10,48),
-          new THREE.MeshBasicMaterial({color:0x27d9ff,transparent:true,opacity:0.95,depthWrite:false}));
-        ring.rotation.x = -Math.PI/2; ring.position.y = 0.055; customerMarker.add(ring);
-        const inner = new THREE.Mesh(new THREE.CircleGeometry(0.72,48),
-          new THREE.MeshBasicMaterial({color:0x16bde8,transparent:true,opacity:0.13,depthWrite:false,side:THREE.DoubleSide}));
-        inner.rotation.x = -Math.PI/2; inner.position.y = 0.025; customerMarker.add(inner);
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.85,0.055,12,64),
+          new THREE.MeshBasicMaterial({color:0x27d9ff,transparent:true,opacity:1,depthWrite:false})
+        );
+        ring.rotation.x = -Math.PI/2; ring.position.y = 0.07; ring.renderOrder = 20;
+        customerMarker.add(ring);
+        const inner = new THREE.Mesh(
+          new THREE.CircleGeometry(0.72,64),
+          new THREE.MeshBasicMaterial({color:0x16bde8,transparent:true,opacity:0.18,depthWrite:false,side:THREE.DoubleSide})
+        );
+        inner.rotation.x = -Math.PI/2; inner.position.y = 0.035; inner.renderOrder = 19;
+        customerMarker.add(inner);
         customerMarker.position.copy(entry);
+        customerMarker.visible = true;
         level.rootGroup.add(customerMarker);
         level.ftthCustomerMarker = customerMarker;
-        console.info('[FTTH] Customer Cottage entrance marker created:',cottage.name);
-      } else console.warn('[FTTH] No object named Cottage found in Environment.glb.');
+        console.info('[FTTH] Customer entrance marker:',cottage.name,entry.toArray());
+      } else {
+        console.warn('[FTTH] Cottage object not found. Available model names:',[]);
+      }
 
       return true;
     }

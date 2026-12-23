@@ -2168,7 +2168,7 @@
         await this.parseAndSetup(
           buffer,
           basePath,
-          { title: room.title, eyeHeight: roomKey === "house" ? 1.75 : 1.55, spawnMode: room.spawnMode },
+          { title: room.title, roomKey, eyeHeight: roomKey === "house" ? 1.75 : 1.55, spawnMode: room.spawnMode },
           fileName
         );
         if (this.currentLevel) this.currentLevel.ftthRoomKey = roomKey;
@@ -2390,7 +2390,8 @@
       model.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
       _box.setFromObject(model);
       const b = _box.clone();
-      const r = APP_CONFIG.playerRadius + 0.1;
+      const isCustomerHouse = cfg.roomKey === 'house';
+      const r = isCustomerHouse ? 0.02 : APP_CONFIG.playerRadius + 0.1;
       level.floorY = b.min.y;
       if (cfg.eyeHeight) level.eyeHeight = cfg.eyeHeight;
       if (cfg.bounds && cfg.bounds.min && cfg.bounds.max) {
@@ -2715,32 +2716,66 @@
       level.roomBounds.max.z = Math.max(level.roomBounds.max.z,spawn.z+pad);
       console.info('[FTTH] Front-of-Modern spawn:',level.spawnPosition.toArray(),
         'Modern:',modern.name,'gate:',gate && gate.object.name,'clearance:',best.clearance);
-      // Find the Cottage and put the marker on the side facing the outdoor spawn.
+      // Find the Cottage's actual front door instead of aiming toward the outdoor spawn.
       let cottage = null, cottageBox = null;
       model.traverse((node) => {
         if (!node.name || node.isCamera || node.isLight || !/cottage|customer.?house/i.test(node.name)) return;
-        const bounds = new THREE.Box3().setFromObject(node);
-        if (bounds.isEmpty()) return;
-        const size = bounds.getSize(new THREE.Vector3());
+        const box = new THREE.Box3().setFromObject(node);
+        if (box.isEmpty()) return;
+        const size = box.getSize(new THREE.Vector3());
         const volume = size.x * size.y * size.z;
         if (!cottage || volume > cottage._ftthBoundsScore) {
-          cottage = node; cottageBox = bounds; cottage._ftthBoundsScore = volume;
+          cottage = node; cottageBox = box; cottage._ftthBoundsScore = volume;
         }
       });
       if (cottage && cottageBox) {
-        const center = cottageBox.getCenter(new THREE.Vector3());
-        const size = cottageBox.getSize(new THREE.Vector3());
-        const towardSpawn = new THREE.Vector3(spawn.x-center.x,0,spawn.z-center.z);
-        if (towardSpawn.lengthSq() < 0.001) towardSpawn.set(0,0,1);
-        towardSpawn.normalize();
-        const halfDepth = Math.abs(towardSpawn.x)*size.x*0.5 + Math.abs(towardSpawn.z)*size.z*0.5;
-        const entry = center.clone().addScaledVector(towardSpawn,halfDepth+0.9);
-        const floorRay = new THREE.Raycaster();
-        floorRay.set(new THREE.Vector3(entry.x,sceneBox.max.y+3,entry.z),new THREE.Vector3(0,-1,0));
+        const cottageSize = cottageBox.getSize(new THREE.Vector3());
+        const cottageCenter = cottageBox.getCenter(new THREE.Vector3());
+        const doorCandidates = [];
+        cottage.traverse((node) => {
+          if (!this.hasMesh(node)) return;
+          const box = new THREE.Box3().setFromObject(node);
+          if (box.isEmpty()) return;
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
+          const name = String(node.name || '').toLowerCase();
+          const namedDoor = /door|entry|entrance/i.test(name);
+          const doorLike = size.y > cottageSize.y * 0.22 && size.y < cottageSize.y * 0.72 &&
+            size.x < cottageSize.x * 0.24 && size.z < cottageSize.z * 0.24 &&
+            center.y < cottageBox.min.y + cottageSize.y * 0.72;
+          if (namedDoor || doorLike) {
+            const score = (namedDoor ? 1000 : 0) - Math.abs(center.y - (cottageBox.min.y + cottageSize.y * 0.32));
+            doorCandidates.push({box,center,score});
+          }
+        });
+        doorCandidates.sort((a,b)=>b.score-a.score);
+        let entry;
+        if (doorCandidates.length) {
+          const door = doorCandidates[0];
+          const doorSize = door.box.getSize(new THREE.Vector3());
+          const doorCenter = door.center.clone();
+          // Place the ring just outside the door's broad face, not at the building centre.
+          const xFace = doorSize.x >= doorSize.z;
+          const candidates = xFace
+            ? [new THREE.Vector3(doorCenter.x,doorCenter.y,door.box.min.z-0.85),new THREE.Vector3(doorCenter.x,doorCenter.y,door.box.max.z+0.85)]
+            : [new THREE.Vector3(door.box.min.x-0.85,doorCenter.y,doorCenter.z),new THREE.Vector3(door.box.max.x+0.85,doorCenter.y,doorCenter.z)];
+          const outside = candidates.sort((a,b)=>Math.hypot(a.x-spawn.x,a.z-spawn.z)-Math.hypot(b.x-spawn.x,b.z-spawn.z))[0];
+          entry = outside;
+        } else {
+          // Fallback to the Cottage face closest to the public road, not the Central Office spawn.
+          const roadSide = new THREE.Vector3(sceneCenter.x-cottageCenter.x,0,sceneCenter.z-cottageCenter.z);
+          if (roadSide.lengthSq()<0.001) roadSide.set(0,0,1);
+          roadSide.normalize();
+          const halfDepth = Math.abs(roadSide.x)*cottageSize.x*0.5 + Math.abs(roadSide.z)*cottageSize.z*0.5;
+          entry = cottageCenter.clone().addScaledVector(roadSide,halfDepth+0.85);
+        }
+        const floorRay = new THREE.Raycaster(
+          new THREE.Vector3(entry.x,sceneBox.max.y+3,entry.z),new THREE.Vector3(0,-1,0)
+        );
         floorRay.far = Math.max(30,sceneBox.max.y-sceneBox.min.y+10);
         const floorHit = floorRay.intersectObject(model,true).find(hit =>
           hit.object.visible && !hit.object.userData.isOutline &&
-          (!hit.face || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y > 0.65)
+          (!hit.face || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y>0.65)
         );
         entry.y = floorHit ? floorHit.point.y+0.045 : best.y+0.045;
         level.ftthCustomerEntryPoint = entry.clone();
@@ -2751,23 +2786,21 @@
           new THREE.TorusGeometry(0.85,0.055,12,64),
           new THREE.MeshBasicMaterial({color:0x27d9ff,transparent:true,opacity:1,depthWrite:false})
         );
-        ring.rotation.x = -Math.PI/2; ring.position.y = 0.07; ring.renderOrder = 20;
+        ring.rotation.x=-Math.PI/2; ring.position.y=0.07; ring.renderOrder=20;
         customerMarker.add(ring);
         const inner = new THREE.Mesh(
           new THREE.CircleGeometry(0.72,64),
           new THREE.MeshBasicMaterial({color:0x16bde8,transparent:true,opacity:0.18,depthWrite:false,side:THREE.DoubleSide})
         );
-        inner.rotation.x = -Math.PI/2; inner.position.y = 0.035; inner.renderOrder = 19;
+        inner.rotation.x=-Math.PI/2; inner.position.y=0.035; inner.renderOrder=19;
         customerMarker.add(inner);
         customerMarker.position.copy(entry);
-        customerMarker.visible = true;
         level.rootGroup.add(customerMarker);
-        level.ftthCustomerMarker = customerMarker;
-        console.info('[FTTH] Customer entrance marker:',cottage.name,entry.toArray());
+        level.ftthCustomerMarker=customerMarker;
+        console.info('[FTTH] Cottage entrance marker placed from door geometry:',entry.toArray());
       } else {
-        console.warn('[FTTH] Cottage object not found. Available model names:',[]);
+        console.warn('[FTTH] Cottage object not found in Environment.glb.');
       }
-
       return true;
     }
 
@@ -6122,13 +6155,16 @@
 
       // 1. Keep the existing outer room boundary.
       const bounds = this.currentLevel.roomBounds;
+      // Customer House: use a slightly expanded footprint and disable mesh blockers.
+      // This avoids invisible GLB collision meshes and tight perimeter clamping indoors.
+      if (this.currentLevel.ftthRoomKey === 'house') {
+        const houseMargin = 0.9;
+        return x >= bounds.min.x - houseMargin && x <= bounds.max.x + houseMargin &&
+          z >= bounds.min.z - houseMargin && z <= bounds.max.z + houseMargin;
+      }
       if (x < bounds.min.x || x > bounds.max.x || z < bounds.min.z || z > bounds.max.z) {
         return false;
       }
-
-      // Customer House: ignore GLB mesh collision geometry inside the house.
-      // Keep the outer room bounds so the player cannot walk infinitely away.
-      if (this.currentLevel.ftthRoomKey === 'house') return true;
 
       // 2. Tower-top safety boundary. While the player is at ladder/platform
       // height, keep movement inside a compact area around the tower platform.

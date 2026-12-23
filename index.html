@@ -2172,6 +2172,7 @@
           fileName
         );
         if (this.currentLevel) this.currentLevel.ftthRoomKey = roomKey;
+        if (roomKey === 'environment' && this.currentLevel) this.addFTTHInfrastructureShowcase(this.currentLevel.model || this.currentLevel.rootGroup);
         if (roomKey === 'environment' && this.renderer) {
           this.renderer.toneMappingExposure = 0.68;
         } else if (this.renderer) {
@@ -2802,6 +2803,109 @@
         console.warn('[FTTH] Cottage object not found in Environment.glb.');
       }
       return true;
+    }
+
+    /* FTTH teaching overlay: make the ATS and buried feeder route readable without editing the source GLB. */
+    addFTTHInfrastructureShowcase(model) {
+      if (!this.currentLevel || this.currentLevel.ftthInfrastructureShowcase) return;
+      const root = this.currentLevel.rootGroup;
+      const matches = [];
+      model.updateMatrixWorld(true);
+      model.traverse((node) => {
+        if (!node.name || node.isCamera || node.isLight) return;
+        if (/\\bATS\\b|automatic.?transfer.?switch/i.test(node.name)) {
+          const box = new THREE.Box3().setFromObject(node);
+          if (!box.isEmpty()) matches.push({ node, box });
+        }
+      });
+      if (!matches.length) {
+        console.warn('[FTTH] ATS object was not found by name in Environment.glb. No guessed marker was placed.');
+        return;
+      }
+
+      const ats = matches.sort((a,b) => {
+        const sa = a.box.getSize(new THREE.Vector3()), sb = b.box.getSize(new THREE.Vector3());
+        return (sb.x*sb.y*sb.z) - (sa.x*sa.y*sa.z);
+      })[0];
+      const atsCenter = ats.box.getCenter(new THREE.Vector3());
+      const groundY = ats.box.min.y;
+      const showcase = new THREE.Group();
+      showcase.name = 'FTTH_Educational_Infrastructure_Overlay';
+      showcase.userData.isFTTHShowcase = true;
+
+      // ATS bounding outline and a readable floating label.
+      const outline = new THREE.Box3Helper(ats.box.clone().expandByScalar(0.12), 0x19d9ff);
+      outline.material.transparent = true;
+      outline.material.opacity = 0.95;
+      outline.material.depthTest = false;
+      outline.renderOrder = 20;
+      showcase.add(outline);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(3,22,36,0.92)';
+      ctx.strokeStyle = '#27dfff'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.roundRect(4,4,632,152,22); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e9fbff'; ctx.font = 'bold 48px Arial';
+      ctx.fillText('ATS', 30, 68);
+      ctx.fillStyle = '#8eeaff'; ctx.font = '28px Arial';
+      ctx.fillText('Automatic Transfer Switch', 30, 112);
+      const labelTexture = new THREE.CanvasTexture(canvas);
+      labelTexture.minFilter = THREE.LinearFilter;
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: labelTexture, transparent: true, depthTest: false, depthWrite: false
+      }));
+      label.position.set(atsCenter.x, ats.box.max.y + Math.max(1.0, ats.box.getSize(new THREE.Vector3()).y * 0.7), atsCenter.z);
+      label.scale.set(3.8, 0.95, 1);
+      label.renderOrder = 21;
+      showcase.add(label);
+
+      // Connect the Central Office building footprint to the ATS with a visible cutaway trench.
+      let office = null, officeBox = null;
+      model.traverse((node) => {
+        if (office || !node.name || !/^(modern|central.?office)$/i.test(node.name.replace(/[_\\s-]/g,''))) return;
+        const box = new THREE.Box3().setFromObject(node);
+        if (!box.isEmpty()) { office = node; officeBox = box; }
+      });
+      if (officeBox) {
+        const officeCenter = officeBox.getCenter(new THREE.Vector3());
+        const start = new THREE.Vector3(officeCenter.x, groundY + 0.10, officeCenter.z);
+        const end = new THREE.Vector3(atsCenter.x, groundY + 0.10, atsCenter.z);
+        const distance = start.distanceTo(end);
+        if (distance > 0.5) {
+          const mid = start.clone().lerp(end, 0.5);
+          const angle = Math.atan2(end.x-start.x, end.z-start.z);
+          const trench = new THREE.Mesh(
+            new THREE.BoxGeometry(0.72, 0.035, distance),
+            new THREE.MeshBasicMaterial({ color: 0x062a3a, transparent: true, opacity: 0.58, depthWrite: false })
+          );
+          trench.position.copy(mid);
+          trench.rotation.y = angle;
+          trench.renderOrder = 12;
+          showcase.add(trench);
+
+          const points = [
+            start,
+            start.clone().lerp(end, 0.33).add(new THREE.Vector3(0, 0.025, 0)),
+            start.clone().lerp(end, 0.66).add(new THREE.Vector3(0, 0.025, 0)),
+            end
+          ];
+          const cableCurve = new THREE.CatmullRomCurve3(points);
+          const cable = new THREE.Mesh(
+            new THREE.TubeGeometry(cableCurve, Math.max(24, Math.ceil(distance*5)), 0.055, 8, false),
+            new THREE.MeshBasicMaterial({ color: 0x20dfff, transparent: true, opacity: 0.98 })
+          );
+          cable.renderOrder = 13;
+          showcase.add(cable);
+        }
+      } else {
+        console.warn('[FTTH] Central Office building node was not found; ATS highlight is active but no cable route was drawn.');
+      }
+
+      root.add(showcase);
+      this.currentLevel.ftthInfrastructureShowcase = showcase;
+      console.info('[FTTH] ATS teaching highlight placed:', ats.node.name);
     }
 
     /* Automatically place the player just outside the main gate/entrance when no authored start camera is configured. */

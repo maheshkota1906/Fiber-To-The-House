@@ -2716,6 +2716,42 @@
       console.info('[FTTH] Front-of-Modern spawn:',level.spawnPosition.toArray(),
         'Modern:',modern.name,'gate:',gate && gate.object.name,'clearance:',best.clearance);
       return true;
+      // Find the Cottage in Environment.glb and place its entrance highlighter.
+      let cottage = null, cottageBox = null;
+      model.traverse((node) => {
+        if (!node.name || node.isCamera || node.isLight || !/cottage/i.test(node.name)) return;
+        const bounds = new THREE.Box3().setFromObject(node);
+        if (bounds.isEmpty()) return;
+        const size = bounds.getSize(new THREE.Vector3());
+        const score = size.x * size.y * size.z;
+        if (!cottage || score > cottage._ftthBoundsScore) {
+          cottage = node; cottageBox = bounds; cottage._ftthBoundsScore = score;
+        }
+      });
+      if (cottage && cottageBox) {
+        const center = cottageBox.getCenter(new THREE.Vector3());
+        const size = cottageBox.getSize(new THREE.Vector3());
+        const towardRoad = new THREE.Vector3(sceneCenter.x-center.x,0,sceneCenter.z-center.z);
+        if (towardRoad.lengthSq() < 0.001) towardRoad.set(0,0,1);
+        towardRoad.normalize();
+        const depth = Math.abs(towardRoad.x)*size.x*0.5 + Math.abs(towardRoad.z)*size.z*0.5;
+        const entry = center.clone().addScaledVector(towardRoad,depth+0.35);
+        entry.y = best.y + 0.035;
+        level.ftthCustomerEntryPoint = entry.clone();
+        const customerMarker = new THREE.Group();
+        customerMarker.name = 'FTTH_Customer_Premises_Entry_Highlight';
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.85,0.055,10,48),
+          new THREE.MeshBasicMaterial({color:0x27d9ff,transparent:true,opacity:0.95,depthWrite:false}));
+        ring.rotation.x = -Math.PI/2; ring.position.y = 0.055; customerMarker.add(ring);
+        const inner = new THREE.Mesh(new THREE.CircleGeometry(0.72,48),
+          new THREE.MeshBasicMaterial({color:0x16bde8,transparent:true,opacity:0.13,depthWrite:false,side:THREE.DoubleSide}));
+        inner.rotation.x = -Math.PI/2; inner.position.y = 0.025; customerMarker.add(inner);
+        customerMarker.position.copy(entry);
+        level.rootGroup.add(customerMarker);
+        level.ftthCustomerMarker = customerMarker;
+        console.info('[FTTH] Customer Cottage entrance marker created:',cottage.name);
+      } else console.warn('[FTTH] No object named Cottage found in Environment.glb.');
+
     }
 
     /* Automatically place the player just outside the main gate/entrance when no authored start camera is configured. */
@@ -6861,20 +6897,18 @@
         officeButton.addEventListener("click", async () => {
           if (loading) return;
           const app = window.app;
+          const roomKey = officeButton.dataset.ftthTargetRoom || "central-office";
           if (!app || typeof app.openFTTHRoom !== "function") return;
           loading = true;
           officeButton.disabled = true;
           officeButton.textContent = "LOADING…";
           if (prompt) prompt.hidden = true;
-          try {
-            await app.openFTTHRoom("central-office");
-          } catch (error) {
-            console.error("[FTTH] Could not enter Central Office:", error);
-            alert("Could not load the Central Office. Please check Assets/CentralOffice.glb.");
-          } finally {
+          try { await app.openFTTHRoom(roomKey); }
+          catch (error) { console.error("[FTTH] Could not enter " + roomKey + ":",error); }
+          finally {
             loading = false;
             officeButton.disabled = false;
-            officeButton.textContent = "ENTER CENTRAL OFFICE";
+            officeButton.textContent = roomKey === "house" ? "ENTER CUSTOMER PREMISES" : "ENTER CENTRAL OFFICE";
           }
         });
       }

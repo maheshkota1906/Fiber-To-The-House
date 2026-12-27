@@ -5925,73 +5925,77 @@
       this.welcomeReady(true);
     }
 
-    /* Animate a cyan data-flow effect directly on the authored underground cable mesh. */
+    /* Prepare a reliable, button-controlled internet-flow demonstration on authored GLB meshes. */
     setupUndergroundCableFlow(model, level) {
-      const cableNodes = [];
+      const cableRoots = [];
+      const hiddenRoadNodes = [];
+      const normalize = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       model.updateMatrixWorld(true);
       model.traverse((node) => {
-        if (String(node.name || '').trim().toLowerCase() === 'underground_cables' && node.isMesh) {
-          cableNodes.push(node);
-        }
+        const key = normalize(node.name);
+        if (key === 'undergroundcables') cableRoots.push(node);
+        // Accept both spellings used in the project: HiddenRaod and HiddenRoad.
+        if (key === 'hiddenraod' || key === 'hiddenroad') hiddenRoadNodes.push(node);
       });
-      if (!cableNodes.length) {
-        console.warn('[FTTH] Mesh "UnderGround_cables" was not found; cable flow animation skipped.');
-        return;
+
+      const cableMeshes = [];
+      const addMeshes = (root) => {
+        if (root.isMesh) cableMeshes.push(root);
+        root.traverse((child) => { if (child !== root && child.isMesh) cableMeshes.push(child); });
+      };
+      cableRoots.forEach(addMeshes);
+      const uniqueCableMeshes = [...new Set(cableMeshes)];
+      if (!uniqueCableMeshes.length) {
+        console.warn('[FTTH] Could not find mesh/group "UnderGround_cables" in the environment GLB.');
       }
 
-      const flowUniforms = [];
-      cableNodes.forEach((node) => {
-        const sourceMaterials = Array.isArray(node.material) ? node.material : [node.material];
-        const flowMaterials = sourceMaterials.map((source) => {
-          if (!source) return source;
+      const animatedMaterials = [];
+      uniqueCableMeshes.forEach((mesh) => {
+        const sourceMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const demoMaterials = sourceMaterials.map((source) => {
+          if (!source || !source.clone) return source;
           const material = source.clone();
-          if (node.geometry && !node.geometry.boundingBox) node.geometry.computeBoundingBox();
-          const localSize = node.geometry && node.geometry.boundingBox
-            ? node.geometry.boundingBox.getSize(new THREE.Vector3())
-            : new THREE.Vector3(1, 0, 0);
-          const flowAxis = localSize.x >= localSize.y && localSize.x >= localSize.z
-            ? new THREE.Vector3(1, 0, 0)
-            : (localSize.y >= localSize.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1));
-          const uniforms = {
-            uFTTHFlowTime: { value: 0 },
-            uFTTHFlowAxis: { value: flowAxis }
-          };
-          const originalCompile = material.onBeforeCompile;
-          material.onBeforeCompile = function(shader, renderer) {
-            if (originalCompile) originalCompile.call(this, shader, renderer);
-            shader.uniforms.uFTTHFlowTime = uniforms.uFTTHFlowTime;
-            shader.vertexShader = shader.vertexShader.replace(
-              '#include <common>',
-              '#include <common>\\nvarying vec3 vFTTHFlowPosition;'
-            );
-            shader.vertexShader = shader.vertexShader.replace(
-              '#include <begin_vertex>',
-              'vFTTHFlowPosition = position;\\n#include <begin_vertex>'
-            );
-            shader.fragmentShader = shader.fragmentShader.replace(
-              '#include <common>',
-              '#include <common>\\nuniform float uFTTHFlowTime;\\nuniform vec3 uFTTHFlowAxis;\\nvarying vec3 vFTTHFlowPosition;'
-            );
-            shader.fragmentShader = shader.fragmentShader.replace(
-              '#include <output_fragment>',
-              `float ftthFlowDistance = dot(vFTTHFlowPosition, uFTTHFlowAxis);
-               float ftthFlowWave = sin((ftthFlowDistance * 2.0 - uFTTHFlowTime * 2.2) * 6.2831853) * 0.5 + 0.5;
-               float ftthFlowPulse = pow(ftthFlowWave, 10.0);
-               outgoingLight += vec3(0.02, 0.72, 1.0) * ftthFlowPulse * 2.2;
-               #include <output_fragment>`
-            );
-          };
-          material.customProgramCacheKey = () => 'ftth-underground-cable-flow-v1';
+          if ('emissive' in material && material.emissive) material.emissive.set(0x00bfff);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
           material.needsUpdate = true;
-          flowUniforms.push(uniforms.uFTTHFlowTime);
+          animatedMaterials.push(material);
           return material;
         });
-        node.material = Array.isArray(node.material) ? flowMaterials : flowMaterials[0];
+        mesh.material = Array.isArray(mesh.material) ? demoMaterials : demoMaterials[0];
       });
 
-      level.ftthCableFlowUniforms = flowUniforms;
-      level.ftthCableFlowTime = 0;
-      console.info('[FTTH] Internet flow animation enabled on UnderGround_cables:', cableNodes.length, 'mesh(es).');
+      level.ftthCableDemo = {
+        cableMeshes: uniqueCableMeshes,
+        hiddenRoadNodes,
+        animatedMaterials,
+        active: false,
+        time: 0
+      };
+      console.info('[FTTH] Cable demo prepared. Cable meshes:', uniqueCableMeshes.length,
+        'Hidden road nodes:', hiddenRoadNodes.length);
+    }
+
+    toggleFTTHCableDemo(force) {
+      const level = this.currentLevel;
+      const demo = level && level.ftthCableDemo;
+      if (!demo) {
+        console.warn('[FTTH] Cable demo is available only in the Outdoor Environment.');
+        return false;
+      }
+      demo.active = typeof force === 'boolean' ? force : !demo.active;
+      demo.time = 0;
+      demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
+      demo.hiddenRoadNodes.forEach((node) => { node.visible = !demo.active; });
+      if (!demo.active) demo.animatedMaterials.forEach((material) => {
+        if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+      });
+      const button = document.getElementById('ftth-cable-demo-btn');
+      if (button) {
+        button.textContent = demo.active ? 'STOP INTERNET FLOW' : 'SHOW INTERNET FLOW';
+        button.setAttribute('aria-pressed', String(demo.active));
+      }
+      console.info('[FTTH] Internet flow demo:', demo.active ? 'ON' : 'OFF');
+      return true;
     }
 
     /* ------------------------------------------------------------------------
@@ -6024,12 +6028,13 @@
 
       // First-person hand pose follows walking and mouse click input.
 
-      // Animate the cyan internet-data pulses travelling along the underground cable UVs.
-      const cableFlowLevel = this.currentLevel;
-      if (cableFlowLevel && cableFlowLevel.ftthCableFlowUniforms) {
-        cableFlowLevel.ftthCableFlowTime = (cableFlowLevel.ftthCableFlowTime || 0) + delta;
-        cableFlowLevel.ftthCableFlowUniforms.forEach((uniform) => {
-          uniform.value = cableFlowLevel.ftthCableFlowTime;
+      // Pulse the existing underground cable material while the user runs the demo.
+      const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
+      if (cableDemo && cableDemo.active) {
+        cableDemo.time += delta;
+        const pulse = 0.45 + (0.5 + 0.5 * Math.sin(cableDemo.time * 5.5)) * 2.4;
+        cableDemo.animatedMaterials.forEach((material) => {
+          if ('emissiveIntensity' in material) material.emissiveIntensity = pulse;
         });
       }
 
@@ -7039,6 +7044,10 @@
   </section>
 
   <style>
+    #ftth-cable-demo-btn{position:fixed;right:18px;bottom:76px;z-index:110;border:1px solid rgba(52,211,255,.85);border-radius:11px;padding:13px 17px;background:linear-gradient(135deg,#062d45,#075b78);color:#e8fbff;font:800 11px Inter,sans-serif;letter-spacing:.06em;box-shadow:0 8px 28px rgba(0,170,230,.28);cursor:pointer}
+    #ftth-cable-demo-btn:hover{filter:brightness(1.18);transform:translateY(-1px)}
+    #ftth-cable-demo-btn[aria-pressed="true"]{background:linear-gradient(135deg,#7c183d,#c02668);border-color:#fb82b5}
+    @media(max-width:620px){#ftth-cable-demo-btn{right:12px;bottom:68px;padding:11px 13px}}
     #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
     #ftth-office-prompt[hidden]{display:none!important}
     #ftth-office-prompt span{display:flex;flex-direction:column;gap:3px}
@@ -7048,12 +7057,23 @@
     #ftth-office-enter:disabled{opacity:.6;cursor:wait}
     @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
   </style>
+  <button id="ftth-cable-demo-btn" type="button" aria-pressed="false">SHOW INTERNET FLOW</button>
   <div id="ftth-office-prompt" hidden role="dialog" aria-label="Central Office entrance">
     <span><strong>Central Office</strong><small>You are at the entrance</small></span>
     <button id="ftth-office-enter" type="button">ENTER CENTRAL OFFICE</button>
   </div>
   <script>
     (() => {
+      const cableDemoButton = document.getElementById("ftth-cable-demo-btn");
+      if (cableDemoButton) {
+        cableDemoButton.addEventListener("click", () => {
+          const app = window.app;
+          if (!app || typeof app.toggleFTTHCableDemo !== "function") return;
+          const success = app.toggleFTTHCableDemo();
+          if (!success) alert("Load the Outdoor Environment first to show the underground internet flow.");
+        });
+      }
+
       const enterButton = document.getElementById("sp-enter");
       const officeButton = document.getElementById("ftth-office-enter");
       const prompt = document.getElementById("ftth-office-prompt");

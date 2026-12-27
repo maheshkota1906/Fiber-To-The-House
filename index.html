@@ -1940,6 +1940,17 @@
         if (!o.isMesh || !o.geometry) return;
         if (!o.visible || o.userData.isOutline || o.userData.isPreview) return;
 
+        // SM_Pointer objects are visual entry markers only, never player
+        // collision geometry. Match SM_Pointer, SM_Pointer (1), (2), .001, etc.
+        let pointerParent = o;
+        while (pointerParent) {
+          const pointerName = String(pointerParent.name || '').trim();
+          if (/^SM_Pointer(?:\\s*\\(\\d+\\)|[._ -]\\d+)?$/i.test(pointerName)) {
+            return;
+          }
+          pointerParent = pointerParent.parent;
+        }
+
         // Explicitly tag the authored tower landing mesh as walkable floor.
         let walkParent = o;
         while (walkParent) {
@@ -2119,7 +2130,7 @@
           spawnMode: "interior-room"
         },
         "environment": {
-          path: "Assets/Environment.glb",
+          path: "Assets/FTTH_Environment.glb",
           title: "FTTH Outdoor Environment",
           subtitle: "Loading the FTTH outdoor network environment...",
           spawnMode: "outdoor-road"
@@ -2686,24 +2697,8 @@
       entryPoint.y = best.y + 0.035;
       level.ftthRoomKey = 'environment';
       level.ftthOfficeEntryPoint = entryPoint.clone();
-      if (level.ftthOfficeMarker) level.rootGroup.remove(level.ftthOfficeMarker);
-      const marker = new THREE.Group();
-      marker.name = 'FTTH_Central_Office_Entry_Highlight';
-      // Single translucent pink locator cylinder, 0.5 m tall.
-      const locator = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.25, 0.25, 0.5, 40, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0xff35df, transparent: true, opacity: 0.34,
-          depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-          toneMapped: false
-        })
-      );
-      locator.position.y = 0.28;
-      locator.renderOrder = 1200;
-      marker.add(locator);
-      marker.position.copy(entryPoint);
-      level.rootGroup.add(marker);
-      level.ftthOfficeMarker = marker;
+      // The authored SM_Pointer meshes in the environment GLB are used as
+      // the visible entry markers. Do not generate replacement cylinders here.
 
       const look = modernCenter.clone().sub(spawn);
       level.spawnYaw = Math.atan2(look.x,look.z);
@@ -2779,24 +2774,54 @@
         );
         entry.y = floorHit ? floorHit.point.y+0.045 : best.y+0.045;
         level.ftthCustomerEntryPoint = entry.clone();
-        if (level.ftthCustomerMarker) level.rootGroup.remove(level.ftthCustomerMarker);
-        const customerMarker = new THREE.Group();
-        customerMarker.name = 'FTTH_Customer_Premises_Entry_Highlight';
-          // Single matching translucent pink locator cylinder, 0.5 m tall.
-        const locator = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.25, 0.25, 0.5, 40, 1, true),
-          new THREE.MeshBasicMaterial({
-            color: 0xff35df, transparent: true, opacity: 0.34,
-            depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-            toneMapped: false
-          })
-        );
-        locator.position.y = 0.28;
-        locator.renderOrder = 1200;
-        customerMarker.add(locator);
-        customerMarker.position.copy(entry);
-        level.rootGroup.add(customerMarker);
-        level.ftthCustomerMarker=customerMarker;
+
+        // Find the user-authored pointer meshes already placed in the GLB.
+        // Their world positions replace the old calculated cylinder locations;
+        // the meshes themselves remain part of the original environment model.
+        const authoredPointers = [];
+        model.updateMatrixWorld(true);
+        model.traverse((node) => {
+          if (!node.name || !/^sm_pointer(?:[._ -].*)?$/i.test(node.name) || !this.hasMesh(node)) return;
+          const box = new THREE.Box3().setFromObject(node);
+          if (box.isEmpty()) return;
+          authoredPointers.push({ node, point: box.getCenter(new THREE.Vector3()) });
+          node.visible = true;
+        });
+
+        if (authoredPointers.length) {
+          let officePointer = null;
+          let customerPointer = null;
+          if (authoredPointers.length === 1) {
+            const only = authoredPointers[0];
+            if (Math.hypot(only.point.x - entryPoint.x, only.point.z - entryPoint.z) <=
+                Math.hypot(only.point.x - entry.x, only.point.z - entry.z)) officePointer = only;
+            else customerPointer = only;
+          } else {
+            let bestPair = null;
+            for (const officeCandidate of authoredPointers) {
+              for (const customerCandidate of authoredPointers) {
+                if (officeCandidate === customerCandidate) continue;
+                const score =
+                  Math.hypot(officeCandidate.point.x - entryPoint.x, officeCandidate.point.z - entryPoint.z) +
+                  Math.hypot(customerCandidate.point.x - entry.x, customerCandidate.point.z - entry.z);
+                if (!bestPair || score < bestPair.score) {
+                  bestPair = { office: officeCandidate, customer: customerCandidate, score };
+                }
+              }
+            }
+            if (bestPair) {
+              officePointer = bestPair.office;
+              customerPointer = bestPair.customer;
+            }
+          }
+          if (officePointer) level.ftthOfficeEntryPoint.copy(officePointer.point);
+          if (customerPointer) level.ftthCustomerEntryPoint.copy(customerPointer.point);
+          console.info('[FTTH] Using authored SM_Pointer meshes:', authoredPointers.map(p => p.node.name));
+        } else {
+          console.warn('[FTTH] No SM_Pointer mesh found; using calculated entry positions.');
+        }
+
+        // Customer entry marker is the authored SM_Pointer mesh in the GLB.
         console.info('[FTTH] Cottage entrance marker placed from door geometry:',entry.toArray());
       } else {
         console.warn('[FTTH] Cottage object not found in Environment.glb.');
@@ -2927,6 +2952,22 @@
       const model = gltf.scene;
       level.rootGroup.add(model);
 
+      // Remove any legacy FTTH locator objects that may still be present in
+      // an older/cached GLB. Keep the authored SM_Pointer meshes untouched.
+      const legacyFTTHMarkerNames = /^(?:FTTH_Central_Office_Entry_Highlight|FTTH_Customer_Premises_Entry_Highlight|FTTH_.*(?:Locator|Highlighter|Highlight))$/i;
+      const legacyMarkers = [];
+      model.traverse((node) => {
+        if (node !== model && legacyFTTHMarkerNames.test(String(node.name || '').trim())) {
+          legacyMarkers.push(node);
+        }
+      });
+      legacyMarkers.forEach((node) => {
+        if (node.parent) node.parent.remove(node);
+      });
+      if (legacyMarkers.length) {
+        console.info('[FTTH] Removed legacy generated entry markers:', legacyMarkers.map(node => node.name));
+      }
+
       // Keep the monitor display as authored in the GLB.
       // No dashboard image or generated screen overlay is applied here.
 
@@ -2963,6 +3004,9 @@
         this.setupSettings();
       }
       model.updateMatrixWorld(true);
+      if ((cfg && cfg.roomKey === 'environment') || /FTTH_Environment\.glb/i.test(String(fileName || ''))) {
+        this.setupUndergroundCableFlow(model, level);
+      }
       let registered = 0;
       const base = (cfg && cfg._base) || location.href;
 
@@ -5892,6 +5936,143 @@
       this.welcomeReady(true);
     }
 
+    /* Prepare button-controlled underground cable internet-flow visualization. */
+    setupUndergroundCableFlow(model, level) {
+      const cableRoots = [];
+      const roadRoots = [];
+      const normalize = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      model.updateMatrixWorld(true);
+      model.traverse((node) => {
+        const key = normalize(node.name);
+        if (key === 'undergroundcables') cableRoots.push(node);
+        if (key === 'hiddenraod' || key === 'hiddenroad') roadRoots.push(node);
+      });
+
+      const collectMeshes = (root) => {
+        const result = [];
+        if (root.isMesh) result.push(root);
+        root.traverse((child) => { if (child !== root && child.isMesh) result.push(child); });
+        return result;
+      };
+      const cableMeshes = [...new Set(cableRoots.flatMap(collectMeshes))];
+
+      // The authored cable sits inside nested Environment / ground groups.
+      // Make the cable branch visible as well as its mesh children; setting
+      // only Mesh.visible is not enough when an ancestor is hidden.
+      cableRoots.forEach((root) => {
+        for (let parent = root; parent; parent = parent.parent) parent.visible = true;
+      });
+      cableMeshes.forEach((mesh) => { mesh.visible = true; });
+
+      if (!cableRoots.length || !cableMeshes.length) {
+        console.warn('[FTTH] Underground cable node was not found or contains no mesh. Expected node: UnderGround_cables.');
+      }
+
+      const cableSet = new Set(cableMeshes);
+      const hasCableDescendant = (node) => cableMeshes.some((mesh) => {
+        for (let p = mesh.parent; p; p = p.parent) if (p === node) return true;
+        return false;
+      });
+
+      const roadMeshStates = new Map();
+      roadRoots.forEach((road) => {
+        collectMeshes(road).forEach((mesh) => {
+          if (cableSet.has(mesh)) return;
+          if (!roadMeshStates.has(mesh)) roadMeshStates.set(mesh, mesh.visible);
+        });
+        // If the road group also contains the cable object, do not hide the
+        // parent group; hide only its non-cable mesh children.
+        if (!hasCableDescendant(road) && !road.isMesh) roadMeshStates.set(road, road.visible);
+      });
+
+      const animatedMaterials = [];
+      cableMeshes.forEach((mesh) => {
+        mesh.visible = true;
+        const sources = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const replacements = sources.map((source) => {
+          if (!source) return source;
+          let material;
+          if (source.isMeshBasicMaterial) {
+            material = new THREE.MeshStandardMaterial({
+              map: source.map || null,
+              color: source.color ? source.color.clone() : new THREE.Color(0xffffff),
+              transparent: source.transparent,
+              opacity: source.opacity,
+              side: source.side,
+              depthWrite: source.depthWrite,
+              alphaMap: source.alphaMap || null,
+              vertexColors: source.vertexColors,
+              roughness: 0.42,
+              metalness: 0.05
+            });
+          } else {
+            material = source.clone();
+          }
+          if (material.emissive) material.emissive.set(0x00cfff);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+          material.needsUpdate = true;
+          animatedMaterials.push(material);
+          return material;
+        });
+        mesh.material = Array.isArray(mesh.material) ? replacements : replacements[0];
+      });
+
+      level.ftthCableDemo = {
+        cableRoots,
+        cableMeshes,
+        roadRoots,
+        roadMeshStates,
+        animatedMaterials,
+        active: false,
+        time: 0
+      };
+      console.info('[FTTH] Cable demo prepared:', {
+        cableRoots: cableRoots.map(n => n.name),
+        cableMeshes: cableMeshes.length,
+        roadRoots: roadRoots.map(n => n.name)
+      });
+    }
+
+    toggleFTTHCableDemo(force) {
+      const level = this.currentLevel;
+      const demo = level && level.ftthCableDemo;
+      if (!demo) {
+        console.warn('[FTTH] Cable demo is available only in the Outdoor Environment.');
+        return false;
+      }
+      demo.active = typeof force === 'boolean' ? force : !demo.active;
+      demo.time = 0;
+
+      // Keep cable ancestors visible so a hidden parent cannot suppress the cable.
+      demo.cableRoots.forEach((root) => {
+        for (let p = root; p; p = p.parent) p.visible = true;
+      });
+      demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
+
+      if (demo.active) {
+        // Hide only HiddenRaod/HiddenRoad geometry. Never hide a parent that
+        // contains the underground cable mesh.
+        demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = false; });
+        demo.roadRoots.forEach((road) => {
+          if (road.isMesh && !demo.cableMeshes.includes(road)) road.visible = false;
+        });
+      } else {
+        demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = wasVisible; });
+        demo.animatedMaterials.forEach((material) => {
+          if (material.emissive) material.emissive.set(0x000000);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+        });
+      }
+
+      const button = document.getElementById('ftth-cable-demo-btn');
+      if (button) {
+        button.textContent = demo.active ? 'STOP INTERNET FLOW' : 'SHOW INTERNET FLOW';
+        button.setAttribute('aria-pressed', String(demo.active));
+      }
+      console.info('[FTTH] Internet flow demo:', demo.active ? 'ON' : 'OFF');
+      return true;
+    }
+
     /* ------------------------------------------------------------------------
        Render Loop & Locomotion Collision Resolution
        ------------------------------------------------------------------------ */
@@ -5921,6 +6102,17 @@
       }
 
       // First-person hand pose follows walking and mouse click input.
+
+      // Pulse the existing underground cable material while the user runs the demo.
+      const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
+      if (cableDemo && cableDemo.active) {
+        cableDemo.time += delta;
+        const pulse = 0.8 + (0.5 + 0.5 * Math.sin(cableDemo.time * 5.5)) * 2.8;
+        cableDemo.animatedMaterials.forEach((material) => {
+          if (material.emissive) material.emissive.set(0x00dfff);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = pulse;
+        });
+      }
 
       // Animate ATS cabinet doors independently of embedded GLB clips.
       this.updateAtsDoorAnimation(delta);
@@ -6928,6 +7120,10 @@
   </section>
 
   <style>
+    #ftth-cable-demo-btn{position:fixed;right:18px;bottom:76px;z-index:110;border:1px solid rgba(52,211,255,.85);border-radius:11px;padding:13px 17px;background:linear-gradient(135deg,#062d45,#075b78);color:#e8fbff;font:800 11px Inter,sans-serif;letter-spacing:.06em;box-shadow:0 8px 28px rgba(0,170,230,.28);cursor:pointer}
+    #ftth-cable-demo-btn:hover{filter:brightness(1.18);transform:translateY(-1px)}
+    #ftth-cable-demo-btn[aria-pressed="true"]{background:linear-gradient(135deg,#7c183d,#c02668);border-color:#fb82b5}
+    @media(max-width:620px){#ftth-cable-demo-btn{right:12px;bottom:68px;padding:11px 13px}}
     #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
     #ftth-office-prompt[hidden]{display:none!important}
     #ftth-office-prompt span{display:flex;flex-direction:column;gap:3px}
@@ -6937,12 +7133,23 @@
     #ftth-office-enter:disabled{opacity:.6;cursor:wait}
     @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
   </style>
+  <button id="ftth-cable-demo-btn" type="button" aria-pressed="false">SHOW INTERNET FLOW</button>
   <div id="ftth-office-prompt" hidden role="dialog" aria-label="Central Office entrance">
     <span><strong>Central Office</strong><small>You are at the entrance</small></span>
     <button id="ftth-office-enter" type="button">ENTER CENTRAL OFFICE</button>
   </div>
   <script>
     (() => {
+      const cableDemoButton = document.getElementById("ftth-cable-demo-btn");
+      if (cableDemoButton) {
+        cableDemoButton.addEventListener("click", () => {
+          const app = window.app;
+          if (!app || typeof app.toggleFTTHCableDemo !== "function") return;
+          const success = app.toggleFTTHCableDemo();
+          if (!success) alert("Load the Outdoor Environment first to show the underground internet flow.");
+        });
+      }
+
       const enterButton = document.getElementById("sp-enter");
       const officeButton = document.getElementById("ftth-office-enter");
       const prompt = document.getElementById("ftth-office-prompt");
@@ -6966,7 +7173,7 @@
             await app.openFTTHRoom("environment");
           } catch (error) {
             console.error("[FTTH] Could not load outdoor environment:", error);
-            alert("Could not load the Outdoor Environment. Please check Assets/Environment.glb.");
+            alert("Could not load the Outdoor Environment. Please check Assets/FTTH_Environment.glb.");
           } finally {
             loading = false;
             enterButton.disabled = false;

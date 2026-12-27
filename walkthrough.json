@@ -4,7 +4,7 @@
   "description": "Interactive 3D walkthrough from the central office to the customer premises.",
   "rooms": [
     { "id": "central-office", "label": "Central Office", "path": "Assets/CentralOffice.glb", "spawnMode": "interior-room", "purpose": "OLT and central-office server room" },
-    { "id": "environment", "label": "Outdoor Network", "path": "Assets/Environment.glb", "spawnMode": "entrance", "purpose": "Outdoor fibre routes and distribution network" },
+    { "id": "environment", "label": "Outdoor Network", "path": "Assets/FTTH_Environment.glb", "spawnMode": "entrance", "purpose": "Outdoor fibre routes and distribution network" },
     { "id": "house", "label": "Customer Premises", "path": "Assets/House.glb", "spawnMode": "entrance", "purpose": "Customer home, ONT and router" }
   ],
   "controls": {

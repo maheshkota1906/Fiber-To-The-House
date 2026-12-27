@@ -2680,31 +2680,9 @@
       level.floorY = best.y;
       level.spawnPosition.copy(spawn);
 
-      // Store a gate-side interaction target and add a visible floor marker.
-      const entryPoint = (gate ? gate.center.clone() : frontPoint.clone())
-        .addScaledVector(outward, gate ? 1.15 : 1.5);
-      entryPoint.y = best.y + 0.035;
+      // Use authored SM_Pointer meshes from the GLB for room-entry triggers.
       level.ftthRoomKey = 'environment';
       level.ftthOfficeEntryPoint = entryPoint.clone();
-      if (level.ftthOfficeMarker) level.rootGroup.remove(level.ftthOfficeMarker);
-      const marker = new THREE.Group();
-      marker.name = 'FTTH_Central_Office_Entry_Highlight';
-      // Single translucent pink locator cylinder, 0.5 m tall.
-      const locator = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.25, 0.25, 0.5, 40, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0xff35df, transparent: true, opacity: 0.34,
-          depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-          toneMapped: false
-        })
-      );
-      locator.position.y = 0.28;
-      locator.renderOrder = 1200;
-      marker.add(locator);
-      marker.position.copy(entryPoint);
-      level.rootGroup.add(marker);
-      level.ftthOfficeMarker = marker;
-
       const look = modernCenter.clone().sub(spawn);
       level.spawnYaw = Math.atan2(look.x,look.z);
       level.spawnPitch = 0;
@@ -2779,25 +2757,8 @@
         );
         entry.y = floorHit ? floorHit.point.y+0.045 : best.y+0.045;
         level.ftthCustomerEntryPoint = entry.clone();
-        if (level.ftthCustomerMarker) level.rootGroup.remove(level.ftthCustomerMarker);
-        const customerMarker = new THREE.Group();
-        customerMarker.name = 'FTTH_Customer_Premises_Entry_Highlight';
-          // Single matching translucent pink locator cylinder, 0.5 m tall.
-        const locator = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.25, 0.25, 0.5, 40, 1, true),
-          new THREE.MeshBasicMaterial({
-            color: 0xff35df, transparent: true, opacity: 0.34,
-            depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-            toneMapped: false
-          })
-        );
-        locator.position.y = 0.28;
-        locator.renderOrder = 1200;
-        customerMarker.add(locator);
-        customerMarker.position.copy(entry);
-        level.rootGroup.add(customerMarker);
-        level.ftthCustomerMarker=customerMarker;
-        console.info('[FTTH] Cottage entrance marker placed from door geometry:',entry.toArray());
+        // Keep the calculated entrance point for fallback only; no generated highlighter.
+        console.info('[FTTH] Customer entrance fallback point:',entry.toArray());
       } else {
         console.warn('[FTTH] Cottage object not found in Environment.glb.');
       }
@@ -5980,20 +5941,77 @@
         prompt.hidden = true;
         return;
       }
-      const distanceTo = (point) => point ? Math.hypot(this.camera.position.x-point.x,this.camera.position.z-point.z) : Infinity;
-      const officeDistance = distanceTo(level.ftthOfficeEntryPoint);
-      const customerDistance = distanceTo(level.ftthCustomerEntryPoint);
-      const isCustomer = customerDistance < officeDistance;
-      const distance = Math.min(officeDistance,customerDistance);
-      prompt.hidden = distance > 3.0;
+
+      // SM_Pointer is authored in the GLB. Never create a replacement marker.
+      if (!level.ftthRoomPointers) {
+        level.ftthRoomPointers = [];
+        const model = level.model || level.rootGroup;
+        if (model) model.traverse(node => {
+          if (!node.isMesh || String(node.name || '').toLowerCase() !== 'sm_pointer') return;
+          node.updateWorldMatrix(true, false);
+          const point = node.getWorldPosition(new THREE.Vector3());
+          let label = '';
+          let parent = node.parent;
+          while (parent && parent !== model && !label) {
+            const name = String(parent.name || '').trim();
+            if (name && !/^root|scene|collection$/i.test(name)) label = name;
+            parent = parent.parent;
+          }
+          level.ftthRoomPointers.push({ node, point, label: label || 'Room' });
+        });
+      }
+
+      const distanceTo = point => Math.hypot(this.camera.position.x-point.x,this.camera.position.z-point.z);
+      const pointers = level.ftthRoomPointers || [];
+      let nearest = null, nearestDistance = Infinity;
+      pointers.forEach(pointer => {
+        pointer.node.getWorldPosition(pointer.point);
+        const distance = distanceTo(pointer.point);
+        if (distance < nearestDistance) { nearest = pointer; nearestDistance = distance; }
+      });
+      prompt.hidden = !nearest || nearestDistance > 3.0;
+      if (prompt.hidden) return;
+
+      const select = document.getElementById('ftth-room-select');
+      const button = document.getElementById('ftth-office-enter');
       const title = prompt.querySelector('strong');
       const subtitle = prompt.querySelector('small');
-      const button = document.getElementById('ftth-office-enter');
-      if (title) title.textContent = isCustomer ? 'Customer Premises' : 'Central Office';
-      if (subtitle) subtitle.textContent = isCustomer ? 'Cottage entrance' : 'You are at the entrance';
+      const roomKeyFor = label => {
+        const name = String(label || '').toLowerCase();
+        if (/house|home|customer|cottage|premises|residential/.test(name)) return 'house';
+        if (/central|office|olt|server/.test(name)) return 'central-office';
+        return null;
+      };
+      const options = pointers.map((pointer,index) => ({
+        label: pointer.label,
+        key: roomKeyFor(pointer.label),
+        index
+      })).filter(option => option.key);
+      if (select) {
+        const signature = options.map(o => o.index + ':' + o.label + ':' + o.key).join('|');
+        if (select.dataset.signature !== signature) {
+          select.innerHTML = '';
+          options.forEach(option => {
+            const item = document.createElement('option');
+            item.value = String(option.index);
+            item.textContent = option.label;
+            select.appendChild(item);
+          });
+          select.dataset.signature = signature;
+        }
+        const nearestIndex = pointers.indexOf(nearest);
+        const nearestOption = options.find(option => option.index === nearestIndex);
+        if (nearestOption) select.value = String(nearestIndex);
+        select.hidden = options.length < 2;
+      }
+      const chosenIndex = select && !select.hidden ? Number(select.value) : pointers.indexOf(nearest);
+      const chosen = pointers[chosenIndex] || nearest;
+      const roomKey = roomKeyFor(chosen.label) || (distanceTo(level.ftthCustomerEntryPoint) < distanceTo(level.ftthOfficeEntryPoint) ? 'house' : 'central-office');
+      if (title) title.textContent = chosen.label;
+      if (subtitle) subtitle.textContent = 'Room entrance detected';
       if (button) {
-        button.textContent = isCustomer ? 'ENTER CUSTOMER PREMISES' : 'ENTER CENTRAL OFFICE';
-        button.dataset.ftthTargetRoom = isCustomer ? 'house' : 'central-office';
+        button.textContent = roomKey === 'house' ? 'ENTER CUSTOMER PREMISES' : 'ENTER CENTRAL OFFICE';
+        button.dataset.ftthTargetRoom = roomKey;
       }
     }
 
@@ -6938,8 +6956,9 @@
     @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
   </style>
   <div id="ftth-office-prompt" hidden role="dialog" aria-label="Central Office entrance">
-    <span><strong>Central Office</strong><small>You are at the entrance</small></span>
-    <button id="ftth-office-enter" type="button">ENTER CENTRAL OFFICE</button>
+    <span><strong>Room</strong><small>Room entrance detected</small></span>
+    <select id="ftth-room-select" aria-label="Choose room" hidden></select>
+    <button id="ftth-office-enter" type="button">ENTER ROOM</button>
   </div>
   <script>
     (() => {

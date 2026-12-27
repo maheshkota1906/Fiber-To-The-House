@@ -6002,12 +6002,24 @@
         if (!hasCableDescendant(road) && !road.isMesh) roadMeshStates.set(road, road.visible);
       });
 
-      // Keep the authored cable itself black. The mesh is below the ground
-      // surface in this GLB, so depthTest stays disabled for presentation.
+      // Black cable with a smooth travelling signal rendered directly on
+      // the mesh surface. The pulse is driven by local vertex position, so it
+      // follows the cable geometry instead of floating above it.
       const cableMaterials = [];
       cableMeshes.forEach((mesh) => {
         mesh.visible = true;
-        const replacements = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((source) => {
+        const geometry = mesh.geometry;
+        if (!geometry || !geometry.attributes || !geometry.attributes.position) return;
+        geometry.computeBoundingBox();
+        const bounds = geometry.boundingBox;
+        const size = bounds.getSize(new THREE.Vector3());
+        let axis = 'x';
+        if (size.y > size.x && size.y >= size.z) axis = 'y';
+        else if (size.z > size.x && size.z > size.y) axis = 'z';
+        const min = bounds.min[axis];
+        const span = Math.max(bounds.max[axis] - min, 0.0001);
+        const sourceMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const replacements = sourceMaterials.map((source) => {
           if (!source) return source;
           const material = new THREE.MeshBasicMaterial({
             color: 0x080808,
@@ -6016,63 +6028,26 @@
             depthWrite: false,
             toneMapped: false
           });
-          cableMaterials.push(material);
+          const uniforms = { uFlowTime: { value: 0 } };
+          material.onBeforeCompile = (shader) => {
+            shader.uniforms.uFlowTime = uniforms.uFlowTime;
+            shader.vertexShader = shader.vertexShader
+              .replace('#include <common>', '#include <common>\\nvarying float vFTTHFlowCoord;')
+              .replace('#include <begin_vertex>', `#include <begin_vertex>\\nvFTTHFlowCoord = (position.${axis} - (${min.toFixed(6)})) / (${span.toFixed(6)});`);
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <common>', '#include <common>\\nuniform float uFlowTime;\\nvarying float vFTTHFlowCoord;')
+              .replace('#include <color_fragment>', `#include <color_fragment>
+                float ftthPhase = fract(vFTTHFlowCoord * 3.0 - uFlowTime * 0.42);
+                float ftthPulse = 1.0 - smoothstep(0.025, 0.19, min(ftthPhase, 1.0 - ftthPhase));
+                float ftthGlow = pow(ftthPulse, 1.35);
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0, 0.78, 1.0), ftthGlow * 0.98);`);
+          };
+          material.customProgramCacheKey = () => 'ftth-mesh-flow-v1-' + axis;
+          cableMaterials.push({ material, uniforms });
           return material;
         });
         mesh.material = Array.isArray(mesh.material) ? replacements : replacements[0];
       });
-
-      // Build one sampled centre-line per cable mesh. Keeping paths separate
-      // prevents dots jumping between unrelated cable branches.
-      const cablePaths = [];
-      cableMeshes.forEach((mesh) => {
-        const position = mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position;
-        if (!position || position.count < 8) return;
-        mesh.geometry.computeBoundingBox();
-        const bounds = mesh.geometry.boundingBox;
-        const size = bounds.getSize(new THREE.Vector3());
-        let axis = 'x';
-        if (size.y > size.x && size.y >= size.z) axis = 'y';
-        else if (size.z > size.x && size.z > size.y) axis = 'z';
-        const min = bounds.min[axis];
-        const span = Math.max(bounds.max[axis] - min, 0.0001);
-        const bins = Array.from({ length: 80 }, () => ({ sum: new THREE.Vector3(), count: 0 }));
-        const vertex = new THREE.Vector3();
-        for (let i = 0; i < position.count; i++) {
-          vertex.fromBufferAttribute(position, i);
-          const index = Math.min(79, Math.max(0, Math.floor(((vertex[axis] - min) / span) * 80)));
-          bins[index].sum.add(vertex);
-          bins[index].count++;
-        }
-        mesh.updateWorldMatrix(true, false);
-        const points = [];
-        bins.forEach((bin) => {
-          if (!bin.count) return;
-          const local = bin.sum.multiplyScalar(1 / bin.count);
-          points.push(model.worldToLocal(mesh.localToWorld(local)));
-        });
-        if (points.length >= 4) cablePaths.push(new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5));
-      });
-
-      const dotGroup = new THREE.Group();
-      dotGroup.name = 'FTTH_Internet_Flow_Dots';
-      const dotGeometry = new THREE.SphereGeometry(0.035, 8, 8);
-      const dotMaterial = new THREE.MeshBasicMaterial({
-        color: 0x00d9ff,
-        depthTest: false,
-        depthWrite: false,
-        toneMapped: false
-      });
-      const flowDots = [];
-      cablePaths.forEach((path) => {
-        for (let i = 0; i < 6; i++) {
-          const dot = new THREE.Mesh(dotGeometry, dotMaterial);
-          dot.renderOrder = 1001;
-          dotGroup.add(dot);
-          flowDots.push({ mesh: dot, path, offset: i / 6 });
-        }
-      });
-      model.add(dotGroup);
 
       level.ftthCableDemo = {
         cableRoots,
@@ -6080,9 +6055,6 @@
         roadRoots,
         roadMeshStates,
         cableMaterials,
-        cablePaths,
-        dotGroup,
-        flowDots,
         active: false,
         time: 0
       };
@@ -6110,7 +6082,6 @@
       demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
 
       if (demo.active) {
-        demo.flowDots.forEach((entry) => { entry.mesh.visible = true; });
         // Hide only HiddenRaod/HiddenRoad geometry. Never hide a parent that
         // contains the underground cable mesh.
         demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = false; });
@@ -6120,7 +6091,6 @@
       } else {
         demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = wasVisible; });
         // Keep the cable black when the moving internet-flow dots are stopped.
-        demo.flowDots.forEach((entry) => { entry.mesh.visible = false; });
       }
 
       const button = document.getElementById('ftth-cable-demo-btn');
@@ -6162,14 +6132,12 @@
 
       // First-person hand pose follows walking and mouse click input.
 
-      // Move bright data-packet dots along the underground cable centre-line.
+      // Smooth signal pulses travel along the cable mesh surface.
       const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
-      if (cableDemo && cableDemo.active && cableDemo.flowDots.length) {
+      if (cableDemo && cableDemo.active) {
         cableDemo.time += delta;
-        const speed = 0.22;
-        cableDemo.flowDots.forEach((entry) => {
-          const progress = (cableDemo.time * speed + entry.offset) % 1;
-          entry.mesh.position.copy(entry.path.getPointAt(progress));
+        cableDemo.cableMaterials.forEach((entry) => {
+          entry.uniforms.uFlowTime.value = cableDemo.time;
         });
       }
 

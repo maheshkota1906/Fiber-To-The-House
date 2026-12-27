@@ -2148,40 +2148,14 @@
       try {
         for (const assetUrl of candidates) {
           try {
-            // Keep the browser cache available: the previous no-cache request
-            // forced the 40 MB outdoor GLB to download again on every visit.
-            const response = await fetch(assetUrl, { cache: "default" });
+            const response = await fetch(assetUrl, { cache: "no-cache" });
             if (!response.ok) throw new Error("HTTP " + response.status + " while loading " + assetUrl);
-
-            const total = Number(response.headers.get("content-length")) || 0;
-            const parts = [];
-            let received = 0;
-            if (response.body && response.body.getReader) {
-              const reader = response.body.getReader();
-              for (;;) {
-                const chunk = await reader.read();
-                if (chunk.done) break;
-                parts.push(chunk.value);
-                received += chunk.value.byteLength;
-                const mb = (received / 1048576).toFixed(1);
-                const totalText = total ? " / " + (total / 1048576).toFixed(1) + " MB" : "";
-                const pctText = total ? " (" + Math.round(received / total * 100) + "%)" : "";
-                const subtitle = document.getElementById("loading-subtitle");
-                if (subtitle) subtitle.textContent = "Downloading outdoor scene… " + mb + totalText + pctText;
-              }
-              const bytes = new Uint8Array(received);
-              let offset = 0;
-              for (const part of parts) { bytes.set(part, offset); offset += part.byteLength; }
-              buffer = bytes.buffer;
-            } else {
-              buffer = await response.arrayBuffer();
-            }
-
-            if (buffer.byteLength < 12 ||
-                new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== "glTF") {
-              buffer = null;
+            const candidate = await response.arrayBuffer();
+            if (candidate.byteLength < 12 ||
+                new TextDecoder().decode(new Uint8Array(candidate, 0, 4)) !== "glTF") {
               throw new Error("The downloaded file is not a valid GLB: " + assetUrl);
             }
+            buffer = candidate;
             basePath = new URL(".", assetUrl).href;
             break;
           } catch (error) {
@@ -2190,8 +2164,6 @@
           }
         }
         if (!buffer) throw lastError || new Error("Could not download " + path);
-        const subtitle = document.getElementById("loading-subtitle");
-        if (subtitle) subtitle.textContent = "Download complete. Preparing 3D environment…";
 
         await this.parseAndSetup(
           buffer,
@@ -2417,16 +2389,7 @@
     /* Designer-authored GLB: keep the scene exactly as modelled (no recentering) */
     prepareAuthoredModel(model, level, cfg) {
       model.updateMatrixWorld(true);
-      // The outdoor scene is a large static environment. Per-mesh shadow
-      // rendering is expensive on browser GPUs and can make the scene appear
-      // frozen after download; keep shadows for interior rooms only.
-      const outdoorScene = cfg.roomKey === 'environment';
-      model.traverse((n) => {
-        if (n.isMesh) {
-          n.castShadow = !outdoorScene;
-          n.receiveShadow = !outdoorScene;
-        }
-      });
+      model.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
       _box.setFromObject(model);
       const b = _box.clone();
       const isCustomerHouse = cfg.roomKey === 'house';
@@ -2717,11 +2680,17 @@
       level.floorY = best.y;
       level.spawnPosition.copy(spawn);
 
-      // Use authored SM_Pointer meshes from the GLB for room-entry triggers.
+      // Store a gate-side interaction target and add a visible floor marker.
+      const entryPoint = (gate ? gate.center.clone() : frontPoint.clone())
+        .addScaledVector(outward, gate ? 1.15 : 1.5);
+      entryPoint.y = best.y + 0.035;
       level.ftthRoomKey = 'environment';
+      level.ftthOfficeEntryPoint = entryPoint.clone();
+      // The authored SM_Pointer meshes in the environment GLB are used as
+      // the visible entry markers. Do not generate replacement cylinders here.
+
       const look = modernCenter.clone().sub(spawn);
-      // Three.js camera forward is -Z, so negate the target direction to face Modern.
-      level.spawnYaw = Math.atan2(-look.x,-look.z);
+      level.spawnYaw = Math.atan2(look.x,look.z);
       level.spawnPitch = 0;
       level.startCameraName = 'FTTH_Front_of_Modern';
       const pad = APP_CONFIG.playerRadius + 0.6;
@@ -2794,8 +2763,55 @@
         );
         entry.y = floorHit ? floorHit.point.y+0.045 : best.y+0.045;
         level.ftthCustomerEntryPoint = entry.clone();
-        // Keep the calculated entrance point for fallback only; no generated highlighter.
-        console.info('[FTTH] Customer entrance fallback point:',entry.toArray());
+
+        // Find the user-authored pointer meshes already placed in the GLB.
+        // Their world positions replace the old calculated cylinder locations;
+        // the meshes themselves remain part of the original environment model.
+        const authoredPointers = [];
+        model.updateMatrixWorld(true);
+        model.traverse((node) => {
+          if (!node.name || !/^sm_pointer(?:[._ -].*)?$/i.test(node.name) || !this.hasMesh(node)) return;
+          const box = new THREE.Box3().setFromObject(node);
+          if (box.isEmpty()) return;
+          authoredPointers.push({ node, point: box.getCenter(new THREE.Vector3()) });
+          node.visible = true;
+        });
+
+        if (authoredPointers.length) {
+          let officePointer = null;
+          let customerPointer = null;
+          if (authoredPointers.length === 1) {
+            const only = authoredPointers[0];
+            if (Math.hypot(only.point.x - entryPoint.x, only.point.z - entryPoint.z) <=
+                Math.hypot(only.point.x - entry.x, only.point.z - entry.z)) officePointer = only;
+            else customerPointer = only;
+          } else {
+            let bestPair = null;
+            for (const officeCandidate of authoredPointers) {
+              for (const customerCandidate of authoredPointers) {
+                if (officeCandidate === customerCandidate) continue;
+                const score =
+                  Math.hypot(officeCandidate.point.x - entryPoint.x, officeCandidate.point.z - entryPoint.z) +
+                  Math.hypot(customerCandidate.point.x - entry.x, customerCandidate.point.z - entry.z);
+                if (!bestPair || score < bestPair.score) {
+                  bestPair = { office: officeCandidate, customer: customerCandidate, score };
+                }
+              }
+            }
+            if (bestPair) {
+              officePointer = bestPair.office;
+              customerPointer = bestPair.customer;
+            }
+          }
+          if (officePointer) level.ftthOfficeEntryPoint.copy(officePointer.point);
+          if (customerPointer) level.ftthCustomerEntryPoint.copy(customerPointer.point);
+          console.info('[FTTH] Using authored SM_Pointer meshes:', authoredPointers.map(p => p.node.name));
+        } else {
+          console.warn('[FTTH] No SM_Pointer mesh found; using calculated entry positions.');
+        }
+
+        // Customer entry marker is the authored SM_Pointer mesh in the GLB.
+        console.info('[FTTH] Cottage entrance marker placed from door geometry:',entry.toArray());
       } else {
         console.warn('[FTTH] Cottage object not found in Environment.glb.');
       }
@@ -5978,80 +5994,20 @@
         prompt.hidden = true;
         return;
       }
-
-      // SM_Pointer is authored in the GLB. Never create a replacement marker.
-      if (!level.ftthRoomPointers) {
-        level.ftthRoomPointers = [];
-        const model = level.model || level.rootGroup;
-        if (model) model.traverse(node => {
-          if (!node.isMesh || !/^sm_pointer(?:[._ -].*)?$/i.test(String(node.name || '').trim())) return;
-          node.updateWorldMatrix(true, false);
-          const point = node.getWorldPosition(new THREE.Vector3());
-          let label = '';
-          let parent = node.parent;
-          while (parent && parent !== model && !label) {
-            const name = String(parent.name || '').trim();
-            if (name && !/^root|scene|collection$/i.test(name)) label = name;
-            parent = parent.parent;
-          }
-          level.ftthRoomPointers.push({ node, point, label: label || 'Room' });
-        });
-      }
-
-      const distanceTo = point => Math.hypot(this.camera.position.x-point.x,this.camera.position.z-point.z);
-      const pointers = level.ftthRoomPointers || [];
-      let nearest = null, nearestDistance = Infinity;
-      pointers.forEach(pointer => {
-        pointer.node.getWorldPosition(pointer.point);
-        const distance = distanceTo(pointer.point);
-        if (distance < nearestDistance) { nearest = pointer; nearestDistance = distance; }
-      });
-      prompt.hidden = !nearest || nearestDistance > 3.0;
-      if (prompt.hidden) return;
-
-      const select = document.getElementById('ftth-room-select');
-      const button = document.getElementById('ftth-office-enter');
+      const distanceTo = (point) => point ? Math.hypot(this.camera.position.x-point.x,this.camera.position.z-point.z) : Infinity;
+      const officeDistance = distanceTo(level.ftthOfficeEntryPoint);
+      const customerDistance = distanceTo(level.ftthCustomerEntryPoint);
+      const isCustomer = customerDistance < officeDistance;
+      const distance = Math.min(officeDistance,customerDistance);
+      prompt.hidden = distance > 3.0;
       const title = prompt.querySelector('strong');
       const subtitle = prompt.querySelector('small');
-      const roomKeyFor = label => {
-        const name = String(label || '').toLowerCase();
-        if (/house|home|customer|cottage|premises|residential/.test(name)) return 'house';
-        if (/central|office|olt|server/.test(name)) return 'central-office';
-        return null;
-      };
-      const options = pointers.map((pointer,index) => ({
-        label: pointer.label,
-        key: roomKeyFor(pointer.label),
-        index
-      })).filter(option => option.key);
-      if (select) {
-        const signature = options.map(o => o.index + ':' + o.label + ':' + o.key).join('|');
-        if (select.dataset.signature !== signature) {
-          select.innerHTML = '';
-          options.forEach(option => {
-            const item = document.createElement('option');
-            item.value = String(option.index);
-            item.textContent = option.label;
-            select.appendChild(item);
-          });
-          select.dataset.signature = signature;
-        }
-        const nearestIndex = pointers.indexOf(nearest);
-        if (select.dataset.activePointer !== String(nearestIndex)) {
-          const nearestOption = options.find(option => option.index === nearestIndex);
-          if (nearestOption) select.value = String(nearestIndex);
-          select.dataset.activePointer = String(nearestIndex);
-        }
-        select.hidden = options.length < 2;
-      }
-      const chosenIndex = select && !select.hidden ? Number(select.value) : pointers.indexOf(nearest);
-      const chosen = pointers[chosenIndex] || nearest;
-      const roomKey = roomKeyFor(chosen.label) || (distanceTo(level.ftthCustomerEntryPoint) < distanceTo(level.ftthOfficeEntryPoint) ? 'house' : 'central-office');
-      if (title) title.textContent = chosen.label;
-      if (subtitle) subtitle.textContent = 'Room entrance detected';
+      const button = document.getElementById('ftth-office-enter');
+      if (title) title.textContent = isCustomer ? 'Customer Premises' : 'Central Office';
+      if (subtitle) subtitle.textContent = isCustomer ? 'Cottage entrance' : 'You are at the entrance';
       if (button) {
-        button.textContent = roomKey === 'house' ? 'ENTER CUSTOMER PREMISES' : 'ENTER CENTRAL OFFICE';
-        button.dataset.ftthTargetRoom = roomKey;
+        button.textContent = isCustomer ? 'ENTER CUSTOMER PREMISES' : 'ENTER CENTRAL OFFICE';
+        button.dataset.ftthTargetRoom = isCustomer ? 'house' : 'central-office';
       }
     }
 
@@ -6996,9 +6952,8 @@
     @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
   </style>
   <div id="ftth-office-prompt" hidden role="dialog" aria-label="Central Office entrance">
-    <span><strong>Room</strong><small>Room entrance detected</small></span>
-    <select id="ftth-room-select" aria-label="Choose room" hidden></select>
-    <button id="ftth-office-enter" type="button">ENTER ROOM</button>
+    <span><strong>Central Office</strong><small>You are at the entrance</small></span>
+    <button id="ftth-office-enter" type="button">ENTER CENTRAL OFFICE</button>
   </div>
   <script>
     (() => {

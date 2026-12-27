@@ -1940,6 +1940,17 @@
         if (!o.isMesh || !o.geometry) return;
         if (!o.visible || o.userData.isOutline || o.userData.isPreview) return;
 
+        // SM_Pointer objects are visual entry markers only, never player
+        // collision geometry. Match SM_Pointer, SM_Pointer (1), (2), .001, etc.
+        let pointerParent = o;
+        while (pointerParent) {
+          const pointerName = String(pointerParent.name || '').trim();
+          if (/^SM_Pointer(?:\\s*\\(\\d+\\)|[._ -]\\d+)?$/i.test(pointerName)) {
+            return;
+          }
+          pointerParent = pointerParent.parent;
+        }
+
         // Explicitly tag the authored tower landing mesh as walkable floor.
         let walkParent = o;
         while (walkParent) {

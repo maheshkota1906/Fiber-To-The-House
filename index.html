@@ -6008,39 +6008,18 @@
           } else {
             material = source.clone();
           }
-          // The uploaded GLB assigns pure-black M_Black to this mesh.
-          // Lift it to a visible dark graphite/cyan cable even before the demo starts.
-          if (material.color) material.color.set(0x263b46);
-          if (material.emissive) material.emissive.set(0x006b85);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0.28;
-
-          // This GLB has TEXCOORD_0 but no texture, so explicitly enable UVs
-          // for the custom travelling-data shader.
-          material.defines = { ...(material.defines || {}), USE_UV: '' };
-
-          // Add travelling cyan data pulses along the cable's longitudinal UV.
-          material.userData = material.userData || {};
-          material.onBeforeCompile = (shader) => {
-            shader.uniforms.ftthFlowTime = { value: 0 };
-            material.userData.ftthFlowUniform = shader.uniforms.ftthFlowTime;
-            shader.fragmentShader = shader.fragmentShader.replace(
-              '#include <emissivemap_fragment>',
-              `#include <emissivemap_fragment>
-#ifdef USE_UV
-              float ftthFlowPhase = fract(vUv.x * 3.0 - ftthFlowTime * 0.72);
-              float ftthFlowPulse = smoothstep(0.16, 0.02, abs(ftthFlowPhase - 0.5));
-              float ftthFlowCore = smoothstep(0.075, 0.0, abs(ftthFlowPhase - 0.5));
-              totalEmissiveRadiance += vec3(0.0, 0.72, 1.0) * (ftthFlowPulse * 1.6 + ftthFlowCore * 2.8);
-#endif`
-            );
-            shader.fragmentShader = shader.fragmentShader.replace(
-              '#include <common>',
-              `#include <common>
-              uniform float ftthFlowTime;`
-            );
-          };
-          material.customProgramCacheKey = () => 'ftth-underground-flow-v1';
-          material.needsUpdate = true;
+          // Replace the source material with a lightweight unlit cyan cable.
+          // The authored cable is below the ground surface in this GLB; disable
+          // depth testing so it remains visible during the manager presentation.
+          material = new THREE.MeshBasicMaterial({
+            color: 0x00bfe8,
+            transparent: true,
+            opacity: 0.96,
+            side: THREE.DoubleSide,
+            depthTest: false,
+            depthWrite: false,
+            toneMapped: false
+          });
           animatedMaterials.push(material);
           return material;
         });
@@ -6134,16 +6113,14 @@
 
       // First-person hand pose follows walking and mouse click input.
 
-      // Move the cyan internet-data pulses continuously along cable UVs.
+      // Lightweight animated cyan pulse; no custom shader compilation.
       const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
       if (cableDemo && cableDemo.active) {
         cableDemo.time += delta;
+        const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(cableDemo.time * 6.0));
         cableDemo.animatedMaterials.forEach((material) => {
-          if (material.userData && material.userData.ftthFlowUniform) {
-            material.userData.ftthFlowUniform.value = cableDemo.time;
-          }
-          if (material.emissive) material.emissive.set(0x00cfff);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0.55;
+          if (material.color) material.color.setRGB(0.0, pulse * 0.78, pulse);
+          material.opacity = 0.72 + pulse * 0.25;
         });
       }
 

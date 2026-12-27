@@ -5955,6 +5955,19 @@
         return result;
       };
       const cableMeshes = [...new Set(cableRoots.flatMap(collectMeshes))];
+
+      // The authored cable sits inside nested Environment / ground groups.
+      // Make the cable branch visible as well as its mesh children; setting
+      // only Mesh.visible is not enough when an ancestor is hidden.
+      cableRoots.forEach((root) => {
+        for (let parent = root; parent; parent = parent.parent) parent.visible = true;
+      });
+      cableMeshes.forEach((mesh) => { mesh.visible = true; });
+
+      if (!cableRoots.length || !cableMeshes.length) {
+        console.warn('[FTTH] Underground cable node was not found or contains no mesh. Expected node: UnderGround_cables.');
+      }
+
       const cableSet = new Set(cableMeshes);
       const hasCableDescendant = (node) => cableMeshes.some((mesh) => {
         for (let p = mesh.parent; p; p = p.parent) if (p === node) return true;

@@ -6010,6 +6010,30 @@
           }
           if (material.emissive) material.emissive.set(0x00cfff);
           if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+
+          // Add travelling cyan data pulses along the cable's longitudinal UV.
+          // The original material and texture remain intact.
+          material.userData = material.userData || {};
+          material.onBeforeCompile = (shader) => {
+            shader.uniforms.ftthFlowTime = { value: 0 };
+            material.userData.ftthFlowUniform = shader.uniforms.ftthFlowTime;
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+#ifdef USE_UV
+              float ftthFlowPhase = fract(vUv.x * 3.0 - ftthFlowTime * 0.72);
+              float ftthFlowPulse = smoothstep(0.16, 0.02, abs(ftthFlowPhase - 0.5));
+              float ftthFlowCore = smoothstep(0.075, 0.0, abs(ftthFlowPhase - 0.5));
+              totalEmissiveRadiance += vec3(0.0, 0.72, 1.0) * (ftthFlowPulse * 1.6 + ftthFlowCore * 2.8);
+#endif`
+            );
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <common>',
+              `#include <common>
+              uniform float ftthFlowTime;`
+            );
+          };
+          material.customProgramCacheKey = () => 'ftth-underground-flow-v1';
           material.needsUpdate = true;
           animatedMaterials.push(material);
           return material;
@@ -6103,14 +6127,16 @@
 
       // First-person hand pose follows walking and mouse click input.
 
-      // Pulse the existing underground cable material while the user runs the demo.
+      // Move the cyan internet-data pulses continuously along cable UVs.
       const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
       if (cableDemo && cableDemo.active) {
         cableDemo.time += delta;
-        const pulse = 0.8 + (0.5 + 0.5 * Math.sin(cableDemo.time * 5.5)) * 2.8;
         cableDemo.animatedMaterials.forEach((material) => {
-          if (material.emissive) material.emissive.set(0x00dfff);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = pulse;
+          if (material.userData && material.userData.ftthFlowUniform) {
+            material.userData.ftthFlowUniform.value = cableDemo.time;
+          }
+          if (material.emissive) material.emissive.set(0x00cfff);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0.35;
         });
       }
 

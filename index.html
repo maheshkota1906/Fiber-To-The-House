@@ -2119,7 +2119,7 @@
           spawnMode: "interior-room"
         },
         "environment": {
-          path: "Assets/Environment.glb",
+          path: "Assets/FTTH_Environment.glb",
           title: "FTTH Outdoor Environment",
           subtitle: "Loading the FTTH outdoor network environment...",
           spawnMode: "outdoor-road"
@@ -6966,7 +6966,7 @@
             await app.openFTTHRoom("environment");
           } catch (error) {
             console.error("[FTTH] Could not load outdoor environment:", error);
-            alert("Could not load the Outdoor Environment. Please check Assets/Environment.glb.");
+            alert("Could not load the Outdoor Environment. Please check Assets/FTTH_Environment.glb.");
           } finally {
             loading = false;
             enterButton.disabled = false;

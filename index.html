@@ -5945,7 +5945,17 @@
         const flowMaterials = sourceMaterials.map((source) => {
           if (!source) return source;
           const material = source.clone();
-          const uniforms = { uFTTHFlowTime: { value: 0 } };
+          if (node.geometry && !node.geometry.boundingBox) node.geometry.computeBoundingBox();
+          const localSize = node.geometry && node.geometry.boundingBox
+            ? node.geometry.boundingBox.getSize(new THREE.Vector3())
+            : new THREE.Vector3(1, 0, 0);
+          const flowAxis = localSize.x >= localSize.y && localSize.x >= localSize.z
+            ? new THREE.Vector3(1, 0, 0)
+            : (localSize.y >= localSize.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1));
+          const uniforms = {
+            uFTTHFlowTime: { value: 0 },
+            uFTTHFlowAxis: { value: flowAxis }
+          };
           const originalCompile = material.onBeforeCompile;
           material.onBeforeCompile = function(shader, renderer) {
             if (originalCompile) originalCompile.call(this, shader, renderer);
@@ -5960,11 +5970,12 @@
             );
             shader.fragmentShader = shader.fragmentShader.replace(
               '#include <common>',
-              '#include <common>\\nuniform float uFTTHFlowTime;\\nvarying vec3 vFTTHFlowPosition;'
+              '#include <common>\\nuniform float uFTTHFlowTime;\\nuniform vec3 uFTTHFlowAxis;\\nvarying vec3 vFTTHFlowPosition;'
             );
             shader.fragmentShader = shader.fragmentShader.replace(
               '#include <output_fragment>',
-              `float ftthFlowWave = sin((vFTTHFlowPosition.x * 2.0 - uFTTHFlowTime * 2.2) * 6.2831853) * 0.5 + 0.5;
+              `float ftthFlowDistance = dot(vFTTHFlowPosition, uFTTHFlowAxis);
+               float ftthFlowWave = sin((ftthFlowDistance * 2.0 - uFTTHFlowTime * 2.2) * 6.2831853) * 0.5 + 0.5;
                float ftthFlowPulse = pow(ftthFlowWave, 10.0);
                outgoingLight += vec3(0.02, 0.72, 1.0) * ftthFlowPulse * 2.2;
                #include <output_fragment>`

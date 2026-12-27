@@ -5925,54 +5925,88 @@
       this.welcomeReady(true);
     }
 
-    /* Prepare a reliable, button-controlled internet-flow demonstration on authored GLB meshes. */
+    /* Prepare button-controlled underground cable internet-flow visualization. */
     setupUndergroundCableFlow(model, level) {
       const cableRoots = [];
-      const hiddenRoadNodes = [];
+      const roadRoots = [];
       const normalize = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       model.updateMatrixWorld(true);
       model.traverse((node) => {
         const key = normalize(node.name);
         if (key === 'undergroundcables') cableRoots.push(node);
-        // Accept both spellings used in the project: HiddenRaod and HiddenRoad.
-        if (key === 'hiddenraod' || key === 'hiddenroad') hiddenRoadNodes.push(node);
+        if (key === 'hiddenraod' || key === 'hiddenroad') roadRoots.push(node);
       });
 
-      const cableMeshes = [];
-      const addMeshes = (root) => {
-        if (root.isMesh) cableMeshes.push(root);
-        root.traverse((child) => { if (child !== root && child.isMesh) cableMeshes.push(child); });
+      const collectMeshes = (root) => {
+        const result = [];
+        if (root.isMesh) result.push(root);
+        root.traverse((child) => { if (child !== root && child.isMesh) result.push(child); });
+        return result;
       };
-      cableRoots.forEach(addMeshes);
-      const uniqueCableMeshes = [...new Set(cableMeshes)];
-      if (!uniqueCableMeshes.length) {
-        console.warn('[FTTH] Could not find mesh/group "UnderGround_cables" in the environment GLB.');
-      }
+      const cableMeshes = [...new Set(cableRoots.flatMap(collectMeshes))];
+      const cableSet = new Set(cableMeshes);
+      const hasCableDescendant = (node) => cableMeshes.some((mesh) => {
+        for (let p = mesh.parent; p; p = p.parent) if (p === node) return true;
+        return false;
+      });
+
+      const roadMeshStates = new Map();
+      roadRoots.forEach((road) => {
+        collectMeshes(road).forEach((mesh) => {
+          if (cableSet.has(mesh)) return;
+          if (!roadMeshStates.has(mesh)) roadMeshStates.set(mesh, mesh.visible);
+        });
+        // If the road group also contains the cable object, do not hide the
+        // parent group; hide only its non-cable mesh children.
+        if (!hasCableDescendant(road) && !road.isMesh) roadMeshStates.set(road, road.visible);
+      });
 
       const animatedMaterials = [];
-      uniqueCableMeshes.forEach((mesh) => {
-        const sourceMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        const demoMaterials = sourceMaterials.map((source) => {
-          if (!source || !source.clone) return source;
-          const material = source.clone();
-          if ('emissive' in material && material.emissive) material.emissive.set(0x00bfff);
+      cableMeshes.forEach((mesh) => {
+        mesh.visible = true;
+        const sources = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const replacements = sources.map((source) => {
+          if (!source) return source;
+          let material;
+          if (source.isMeshBasicMaterial) {
+            material = new THREE.MeshStandardMaterial({
+              map: source.map || null,
+              color: source.color ? source.color.clone() : new THREE.Color(0xffffff),
+              transparent: source.transparent,
+              opacity: source.opacity,
+              side: source.side,
+              depthWrite: source.depthWrite,
+              alphaMap: source.alphaMap || null,
+              vertexColors: source.vertexColors,
+              roughness: 0.42,
+              metalness: 0.05
+            });
+          } else {
+            material = source.clone();
+          }
+          if (material.emissive) material.emissive.set(0x00cfff);
           if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
           material.needsUpdate = true;
           animatedMaterials.push(material);
           return material;
         });
-        mesh.material = Array.isArray(mesh.material) ? demoMaterials : demoMaterials[0];
+        mesh.material = Array.isArray(mesh.material) ? replacements : replacements[0];
       });
 
       level.ftthCableDemo = {
-        cableMeshes: uniqueCableMeshes,
-        hiddenRoadNodes,
+        cableRoots,
+        cableMeshes,
+        roadRoots,
+        roadMeshStates,
         animatedMaterials,
         active: false,
         time: 0
       };
-      console.info('[FTTH] Cable demo prepared. Cable meshes:', uniqueCableMeshes.length,
-        'Hidden road nodes:', hiddenRoadNodes.length);
+      console.info('[FTTH] Cable demo prepared:', {
+        cableRoots: cableRoots.map(n => n.name),
+        cableMeshes: cableMeshes.length,
+        roadRoots: roadRoots.map(n => n.name)
+      });
     }
 
     toggleFTTHCableDemo(force) {
@@ -5984,11 +6018,28 @@
       }
       demo.active = typeof force === 'boolean' ? force : !demo.active;
       demo.time = 0;
-      demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
-      demo.hiddenRoadNodes.forEach((node) => { node.visible = !demo.active; });
-      if (!demo.active) demo.animatedMaterials.forEach((material) => {
-        if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+
+      // Keep cable ancestors visible so a hidden parent cannot suppress the cable.
+      demo.cableRoots.forEach((root) => {
+        for (let p = root; p; p = p.parent) p.visible = true;
       });
+      demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
+
+      if (demo.active) {
+        // Hide only HiddenRaod/HiddenRoad geometry. Never hide a parent that
+        // contains the underground cable mesh.
+        demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = false; });
+        demo.roadRoots.forEach((road) => {
+          if (road.isMesh && !demo.cableMeshes.includes(road)) road.visible = false;
+        });
+      } else {
+        demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = wasVisible; });
+        demo.animatedMaterials.forEach((material) => {
+          if (material.emissive) material.emissive.set(0x000000);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+        });
+      }
+
       const button = document.getElementById('ftth-cable-demo-btn');
       if (button) {
         button.textContent = demo.active ? 'STOP INTERNET FLOW' : 'SHOW INTERNET FLOW';
@@ -6032,8 +6083,9 @@
       const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
       if (cableDemo && cableDemo.active) {
         cableDemo.time += delta;
-        const pulse = 0.45 + (0.5 + 0.5 * Math.sin(cableDemo.time * 5.5)) * 2.4;
+        const pulse = 0.8 + (0.5 + 0.5 * Math.sin(cableDemo.time * 5.5)) * 2.8;
         cableDemo.animatedMaterials.forEach((material) => {
+          if (material.emissive) material.emissive.set(0x00dfff);
           if ('emissiveIntensity' in material) material.emissiveIntensity = pulse;
         });
       }

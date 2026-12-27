@@ -2720,7 +2720,8 @@
       // Use authored SM_Pointer meshes from the GLB for room-entry triggers.
       level.ftthRoomKey = 'environment';
       const look = modernCenter.clone().sub(spawn);
-      level.spawnYaw = Math.atan2(look.x,look.z);
+      // Three.js camera forward is -Z, so negate the target direction to face Modern.
+      level.spawnYaw = Math.atan2(-look.x,-look.z);
       level.spawnPitch = 0;
       level.startCameraName = 'FTTH_Front_of_Modern';
       const pad = APP_CONFIG.playerRadius + 0.6;

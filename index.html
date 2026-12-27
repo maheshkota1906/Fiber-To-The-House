@@ -6006,51 +6006,50 @@
         if (!hasCableDescendant(road) && !road.isMesh) roadMeshStates.set(road, road.visible);
       });
 
-      // Black cable with a smooth travelling signal rendered directly on
-      // the mesh surface. The pulse is driven by local vertex position, so it
-      // follows the cable geometry instead of floating above it.
+      // Stable black cable material with a UV texture for travelling signal
+      // bands. This avoids custom shader compilation on the imported GLB mesh.
+      const flowCanvas = document.createElement('canvas');
+      flowCanvas.width = 512;
+      flowCanvas.height = 64;
+      const flowContext = flowCanvas.getContext('2d');
+      const flowTexture = new THREE.CanvasTexture(flowCanvas);
+      flowTexture.wrapS = THREE.RepeatWrapping;
+      flowTexture.wrapT = THREE.ClampToEdgeWrapping;
+      flowTexture.repeat.set(2, 1);
+      flowTexture.colorSpace = THREE.SRGBColorSpace || THREE.sRGBEncoding;
+      const drawCableFlowTexture = (enabled) => {
+        flowContext.fillStyle = '#080808';
+        flowContext.fillRect(0, 0, flowCanvas.width, flowCanvas.height);
+        if (enabled) {
+          for (let i = 0; i < 12; i++) {
+            const x = i * 48 + 8;
+            const gradient = flowContext.createLinearGradient(x - 10, 0, x + 12, 0);
+            gradient.addColorStop(0, 'rgba(0,210,255,0)');
+            gradient.addColorStop(0.45, 'rgba(0,210,255,0.95)');
+            gradient.addColorStop(1, 'rgba(0,210,255,0)');
+            flowContext.fillStyle = gradient;
+            flowContext.fillRect(x - 10, 0, 22, flowCanvas.height);
+          }
+        }
+        flowTexture.needsUpdate = true;
+      };
+      drawCableFlowTexture(false);
+
       const cableMaterials = [];
       cableMeshes.forEach((mesh) => {
         mesh.visible = true;
-        const geometry = mesh.geometry;
-        if (!geometry || !geometry.attributes || !geometry.attributes.position) return;
-        geometry.computeBoundingBox();
-        const bounds = geometry.boundingBox;
-        const size = bounds.getSize(new THREE.Vector3());
-        let axis = 'x';
-        if (size.y > size.x && size.y >= size.z) axis = 'y';
-        else if (size.z > size.x && size.z > size.y) axis = 'z';
-        const min = bounds.min[axis];
-        const span = Math.max(bounds.max[axis] - min, 0.0001);
-        const sourceMaterials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        const replacements = sourceMaterials.map((source) => {
-          if (!source) return source;
-          const material = new THREE.MeshBasicMaterial({
-            color: 0x080808,
-            side: THREE.DoubleSide,
-            depthTest: false,
-            depthWrite: false,
-            toneMapped: false
-          });
-          const uniforms = { uFlowTime: { value: 0 } };
-          material.onBeforeCompile = (shader) => {
-            shader.uniforms.uFlowTime = uniforms.uFlowTime;
-            shader.vertexShader = shader.vertexShader
-              .replace('#include <common>', '#include <common>\\nvarying float vFTTHFlowCoord;')
-              .replace('#include <begin_vertex>', `#include <begin_vertex>\\nvFTTHFlowCoord = (position.${axis} - (${min.toFixed(6)})) / (${span.toFixed(6)});`);
-            shader.fragmentShader = shader.fragmentShader
-              .replace('#include <common>', '#include <common>\\nuniform float uFlowTime;\\nvarying float vFTTHFlowCoord;')
-              .replace('#include <color_fragment>', `#include <color_fragment>
-                float ftthPhase = fract(vFTTHFlowCoord * 8.0 - uFlowTime * 0.42);
-                float ftthPulse = 1.0 - smoothstep(0.025, 0.19, min(ftthPhase, 1.0 - ftthPhase));
-                float ftthGlow = pow(ftthPulse, 1.35);
-                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0, 0.78, 1.0), ftthGlow * 0.98);`);
-          };
-          material.customProgramCacheKey = () => 'ftth-mesh-flow-v1-' + axis;
-          cableMaterials.push({ material, uniforms });
-          return material;
+        const material = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          map: flowTexture,
+          side: THREE.DoubleSide,
+          depthTest: false,
+          depthWrite: false,
+          toneMapped: false
         });
-        mesh.material = Array.isArray(mesh.material) ? replacements : replacements[0];
+        cableMaterials.push(material);
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(() => material)
+          : material;
       });
 
       level.ftthCableDemo = {
@@ -6059,6 +6058,8 @@
         roadRoots,
         roadMeshStates,
         cableMaterials,
+        flowTexture,
+        drawCableFlowTexture,
         active: false,
         time: 0
       };
@@ -6085,6 +6086,7 @@
       });
       demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
 
+      demo.drawCableFlowTexture(demo.active);
       if (demo.active) {
         // Hide only HiddenRaod/HiddenRoad geometry. Never hide a parent that
         // contains the underground cable mesh.
@@ -6136,13 +6138,11 @@
 
       // First-person hand pose follows walking and mouse click input.
 
-      // Smooth signal pulses travel along the cable mesh surface.
+      // Smooth UV scrolling moves the signal bands directly across the
+      // black cable mesh without custom shader compilation.
       const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
-      if (cableDemo && cableDemo.active) {
-        cableDemo.time += delta;
-        cableDemo.cableMaterials.forEach((entry) => {
-          entry.uniforms.uFlowTime.value = cableDemo.time;
-        });
+      if (cableDemo && cableDemo.active && cableDemo.flowTexture) {
+        cableDemo.flowTexture.offset.x = (cableDemo.flowTexture.offset.x - delta * 0.32) % 1;
       }
 
       // Animate ATS cabinet doors independently of embedded GLB clips.

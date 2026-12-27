@@ -2682,7 +2682,6 @@
 
       // Use authored SM_Pointer meshes from the GLB for room-entry triggers.
       level.ftthRoomKey = 'environment';
-      level.ftthOfficeEntryPoint = entryPoint.clone();
       const look = modernCenter.clone().sub(spawn);
       level.spawnYaw = Math.atan2(look.x,look.z);
       level.spawnPitch = 0;
@@ -5947,7 +5946,7 @@
         level.ftthRoomPointers = [];
         const model = level.model || level.rootGroup;
         if (model) model.traverse(node => {
-          if (!node.isMesh || String(node.name || '').toLowerCase() !== 'sm_pointer') return;
+          if (!node.isMesh || !/^sm_pointer(?:[._ -].*)?$/i.test(String(node.name || '').trim())) return;
           node.updateWorldMatrix(true, false);
           const point = node.getWorldPosition(new THREE.Vector3());
           let label = '';
@@ -6000,8 +5999,11 @@
           select.dataset.signature = signature;
         }
         const nearestIndex = pointers.indexOf(nearest);
-        const nearestOption = options.find(option => option.index === nearestIndex);
-        if (nearestOption) select.value = String(nearestIndex);
+        if (select.dataset.activePointer !== String(nearestIndex)) {
+          const nearestOption = options.find(option => option.index === nearestIndex);
+          if (nearestOption) select.value = String(nearestIndex);
+          select.dataset.activePointer = String(nearestIndex);
+        }
         select.hidden = options.length < 2;
       }
       const chosenIndex = select && !select.hidden ? Number(select.value) : pointers.indexOf(nearest);

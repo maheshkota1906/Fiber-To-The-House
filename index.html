@@ -2993,6 +2993,9 @@
         this.setupSettings();
       }
       model.updateMatrixWorld(true);
+      if ((cfg && cfg.roomKey === 'environment') || /FTTH_Environment\.glb/i.test(String(fileName || ''))) {
+        this.setupUndergroundCableFlow(model, level);
+      }
       let registered = 0;
       const base = (cfg && cfg._base) || location.href;
 
@@ -5922,6 +5925,64 @@
       this.welcomeReady(true);
     }
 
+    /* Animate a cyan data-flow effect directly on the authored underground cable mesh. */
+    setupUndergroundCableFlow(model, level) {
+      const cableNodes = [];
+      model.updateMatrixWorld(true);
+      model.traverse((node) => {
+        if (String(node.name || '').trim().toLowerCase() === 'underground_cables' && node.isMesh) {
+          cableNodes.push(node);
+        }
+      });
+      if (!cableNodes.length) {
+        console.warn('[FTTH] Mesh "UnderGround_cables" was not found; cable flow animation skipped.');
+        return;
+      }
+
+      const flowUniforms = [];
+      cableNodes.forEach((node) => {
+        const sourceMaterials = Array.isArray(node.material) ? node.material : [node.material];
+        const flowMaterials = sourceMaterials.map((source) => {
+          if (!source) return source;
+          const material = source.clone();
+          const uniforms = { uFTTHFlowTime: { value: 0 } };
+          const originalCompile = material.onBeforeCompile;
+          material.onBeforeCompile = function(shader, renderer) {
+            if (originalCompile) originalCompile.call(this, shader, renderer);
+            shader.uniforms.uFTTHFlowTime = uniforms.uFTTHFlowTime;
+            shader.vertexShader = shader.vertexShader.replace(
+              '#include <common>',
+              '#include <common>\\nvarying vec2 vFTTHFlowUv;'
+            );
+            shader.vertexShader = shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              'vFTTHFlowUv = uv;\\n#include <begin_vertex>'
+            );
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <common>',
+              '#include <common>\\nuniform float uFTTHFlowTime;\\nvarying vec2 vFTTHFlowUv;'
+            );
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <output_fragment>',
+              `float ftthFlowWave = sin((vFTTHFlowUv.x * 22.0 - uFTTHFlowTime * 2.2) * 6.2831853) * 0.5 + 0.5;
+               float ftthFlowPulse = pow(ftthFlowWave, 10.0);
+               outgoingLight += vec3(0.02, 0.72, 1.0) * ftthFlowPulse * 2.2;
+               #include <output_fragment>`
+            );
+          };
+          material.customProgramCacheKey = () => 'ftth-underground-cable-flow-v1';
+          material.needsUpdate = true;
+          flowUniforms.push(uniforms.uFTTHFlowTime);
+          return material;
+        });
+        node.material = Array.isArray(node.material) ? flowMaterials : flowMaterials[0];
+      });
+
+      level.ftthCableFlowUniforms = flowUniforms;
+      level.ftthCableFlowTime = 0;
+      console.info('[FTTH] Internet flow animation enabled on UnderGround_cables:', cableNodes.length, 'mesh(es).');
+    }
+
     /* ------------------------------------------------------------------------
        Render Loop & Locomotion Collision Resolution
        ------------------------------------------------------------------------ */
@@ -5951,6 +6012,15 @@
       }
 
       // First-person hand pose follows walking and mouse click input.
+
+      // Animate the cyan internet-data pulses travelling along the underground cable UVs.
+      const cableFlowLevel = this.currentLevel;
+      if (cableFlowLevel && cableFlowLevel.ftthCableFlowUniforms) {
+        cableFlowLevel.ftthCableFlowTime = (cableFlowLevel.ftthCableFlowTime || 0) + delta;
+        cableFlowLevel.ftthCableFlowUniforms.forEach((uniform) => {
+          uniform.value = cableFlowLevel.ftthCableFlowTime;
+        });
+      }
 
       // Animate ATS cabinet doors independently of embedded GLB clips.
       this.updateAtsDoorAnimation(delta);

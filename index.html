@@ -2941,6 +2941,22 @@
       const model = gltf.scene;
       level.rootGroup.add(model);
 
+      // Remove any legacy FTTH locator objects that may still be present in
+      // an older/cached GLB. Keep the authored SM_Pointer meshes untouched.
+      const legacyFTTHMarkerNames = /^(?:FTTH_Central_Office_Entry_Highlight|FTTH_Customer_Premises_Entry_Highlight|FTTH_.*(?:Locator|Highlighter|Highlight))$/i;
+      const legacyMarkers = [];
+      model.traverse((node) => {
+        if (node !== model && legacyFTTHMarkerNames.test(String(node.name || '').trim())) {
+          legacyMarkers.push(node);
+        }
+      });
+      legacyMarkers.forEach((node) => {
+        if (node.parent) node.parent.remove(node);
+      });
+      if (legacyMarkers.length) {
+        console.info('[FTTH] Removed legacy generated entry markers:', legacyMarkers.map(node => node.name));
+      }
+
       // Keep the monitor display as authored in the GLB.
       // No dashboard image or generated screen overlay is applied here.
 

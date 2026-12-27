@@ -6008,11 +6008,17 @@
           } else {
             material = source.clone();
           }
-          if (material.emissive) material.emissive.set(0x00cfff);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+          // The uploaded GLB assigns pure-black M_Black to this mesh.
+          // Lift it to a visible dark graphite/cyan cable even before the demo starts.
+          if (material.color) material.color.set(0x263b46);
+          if (material.emissive) material.emissive.set(0x006b85);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0.28;
+
+          // This GLB has TEXCOORD_0 but no texture, so explicitly enable UVs
+          // for the custom travelling-data shader.
+          material.defines = { ...(material.defines || {}), USE_UV: '' };
 
           // Add travelling cyan data pulses along the cable's longitudinal UV.
-          // The original material and texture remain intact.
           material.userData = material.userData || {};
           material.onBeforeCompile = (shader) => {
             shader.uniforms.ftthFlowTime = { value: 0 };
@@ -6083,8 +6089,9 @@
       } else {
         demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = wasVisible; });
         demo.animatedMaterials.forEach((material) => {
-          if (material.emissive) material.emissive.set(0x000000);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+          // Keep the cable visible when the animation is stopped.
+          if (material.emissive) material.emissive.set(0x006b85);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0.28;
         });
       }
 
@@ -6136,7 +6143,7 @@
             material.userData.ftthFlowUniform.value = cableDemo.time;
           }
           if (material.emissive) material.emissive.set(0x00cfff);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0.35;
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0.55;
         });
       }
 

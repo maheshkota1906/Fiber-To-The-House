@@ -2148,14 +2148,40 @@
       try {
         for (const assetUrl of candidates) {
           try {
-            const response = await fetch(assetUrl, { cache: "no-cache" });
+            // Keep the browser cache available: the previous no-cache request
+            // forced the 40 MB outdoor GLB to download again on every visit.
+            const response = await fetch(assetUrl, { cache: "default" });
             if (!response.ok) throw new Error("HTTP " + response.status + " while loading " + assetUrl);
-            const candidate = await response.arrayBuffer();
-            if (candidate.byteLength < 12 ||
-                new TextDecoder().decode(new Uint8Array(candidate, 0, 4)) !== "glTF") {
+
+            const total = Number(response.headers.get("content-length")) || 0;
+            const parts = [];
+            let received = 0;
+            if (response.body && response.body.getReader) {
+              const reader = response.body.getReader();
+              for (;;) {
+                const chunk = await reader.read();
+                if (chunk.done) break;
+                parts.push(chunk.value);
+                received += chunk.value.byteLength;
+                const mb = (received / 1048576).toFixed(1);
+                const totalText = total ? " / " + (total / 1048576).toFixed(1) + " MB" : "";
+                const pctText = total ? " (" + Math.round(received / total * 100) + "%)" : "";
+                const subtitle = document.getElementById("loading-subtitle");
+                if (subtitle) subtitle.textContent = "Downloading outdoor scene… " + mb + totalText + pctText;
+              }
+              const bytes = new Uint8Array(received);
+              let offset = 0;
+              for (const part of parts) { bytes.set(part, offset); offset += part.byteLength; }
+              buffer = bytes.buffer;
+            } else {
+              buffer = await response.arrayBuffer();
+            }
+
+            if (buffer.byteLength < 12 ||
+                new TextDecoder().decode(new Uint8Array(buffer, 0, 4)) !== "glTF") {
+              buffer = null;
               throw new Error("The downloaded file is not a valid GLB: " + assetUrl);
             }
-            buffer = candidate;
             basePath = new URL(".", assetUrl).href;
             break;
           } catch (error) {
@@ -2164,6 +2190,8 @@
           }
         }
         if (!buffer) throw lastError || new Error("Could not download " + path);
+        const subtitle = document.getElementById("loading-subtitle");
+        if (subtitle) subtitle.textContent = "Download complete. Preparing 3D environment…";
 
         await this.parseAndSetup(
           buffer,
@@ -2389,7 +2417,16 @@
     /* Designer-authored GLB: keep the scene exactly as modelled (no recentering) */
     prepareAuthoredModel(model, level, cfg) {
       model.updateMatrixWorld(true);
-      model.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+      // The outdoor scene is a large static environment. Per-mesh shadow
+      // rendering is expensive on browser GPUs and can make the scene appear
+      // frozen after download; keep shadows for interior rooms only.
+      const outdoorScene = cfg.roomKey === 'environment';
+      model.traverse((n) => {
+        if (n.isMesh) {
+          n.castShadow = !outdoorScene;
+          n.receiveShadow = !outdoorScene;
+        }
+      });
       _box.setFromObject(model);
       const b = _box.clone();
       const isCustomerHouse = cfg.roomKey === 'house';

@@ -2185,6 +2185,16 @@
         if (this.currentLevel) this.currentLevel.ftthRoomKey = roomKey;
         const infraPanel = document.getElementById('ftth-infrastructure-controls');
         if (infraPanel) infraPanel.hidden = roomKey !== 'environment';
+
+        // Keep the underground-cable interaction available only in the
+        // Outdoor Network room, where the UnderGround_cables mesh is loaded.
+        const cableButton = document.getElementById('ftth-cable-demo-btn');
+        if (cableButton) {
+          cableButton.hidden = roomKey !== 'environment';
+          cableButton.disabled = roomKey !== 'environment';
+          cableButton.textContent = 'SHOW INTERNET FLOW';
+          cableButton.setAttribute('aria-pressed', 'false');
+        }
         if (roomKey === 'environment' && this.renderer) {
           this.renderer.toneMappingExposure = 0.68;
         } else if (this.renderer) {

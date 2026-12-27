@@ -2714,11 +2714,15 @@
       level.spawnYaw = Math.atan2(look.x,look.z);
       level.spawnPitch = 0;
       level.startCameraName = 'FTTH_Front_of_Modern';
-      const pad = APP_CONFIG.playerRadius + 0.6;
-      level.roomBounds.min.x = Math.min(level.roomBounds.min.x,spawn.x-pad);
-      level.roomBounds.max.x = Math.max(level.roomBounds.max.x,spawn.x+pad);
-      level.roomBounds.min.z = Math.min(level.roomBounds.min.z,spawn.z-pad);
-      level.roomBounds.max.z = Math.max(level.roomBounds.max.z,spawn.z+pad);
+      // The previous bounds enclosed only a small pad around the spawn,
+      // which trapped the player in the starting area. Use the outdoor GLB's
+      // full X/Z footprint so the player can walk through the whole site.
+      level.roomBounds.copy(sceneBox);
+      const edgeMargin = Math.min(0.5, Math.max(0, Math.min(sceneBox.getSize(new THREE.Vector3()).x, sceneBox.getSize(new THREE.Vector3()).z) * 0.02));
+      level.roomBounds.min.x += edgeMargin;
+      level.roomBounds.max.x -= edgeMargin;
+      level.roomBounds.min.z += edgeMargin;
+      level.roomBounds.max.z -= edgeMargin;
       console.info('[FTTH] Front-of-Modern spawn:',level.spawnPosition.toArray(),
         'Modern:',modern.name,'gate:',gate && gate.object.name,'clearance:',best.clearance);
       // Find the Cottage's actual front door instead of aiming toward the outdoor spawn.

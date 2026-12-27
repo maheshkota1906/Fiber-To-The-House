@@ -5952,19 +5952,19 @@
             shader.uniforms.uFTTHFlowTime = uniforms.uFTTHFlowTime;
             shader.vertexShader = shader.vertexShader.replace(
               '#include <common>',
-              '#include <common>\\nvarying vec2 vFTTHFlowUv;'
+              '#include <common>\\nvarying vec3 vFTTHFlowPosition;'
             );
             shader.vertexShader = shader.vertexShader.replace(
               '#include <begin_vertex>',
-              'vFTTHFlowUv = uv;\\n#include <begin_vertex>'
+              'vFTTHFlowPosition = position;\\n#include <begin_vertex>'
             );
             shader.fragmentShader = shader.fragmentShader.replace(
               '#include <common>',
-              '#include <common>\\nuniform float uFTTHFlowTime;\\nvarying vec2 vFTTHFlowUv;'
+              '#include <common>\\nuniform float uFTTHFlowTime;\\nvarying vec3 vFTTHFlowPosition;'
             );
             shader.fragmentShader = shader.fragmentShader.replace(
               '#include <output_fragment>',
-              `float ftthFlowWave = sin((vFTTHFlowUv.x * 22.0 - uFTTHFlowTime * 2.2) * 6.2831853) * 0.5 + 0.5;
+              `float ftthFlowWave = sin((vFTTHFlowPosition.x * 2.0 - uFTTHFlowTime * 2.2) * 6.2831853) * 0.5 + 0.5;
                float ftthFlowPulse = pow(ftthFlowWave, 10.0);
                outgoingLight += vec3(0.02, 0.72, 1.0) * ftthFlowPulse * 2.2;
                #include <output_fragment>`

@@ -6037,7 +6037,7 @@
             shader.fragmentShader = shader.fragmentShader
               .replace('#include <common>', '#include <common>\\nuniform float uFlowTime;\\nvarying float vFTTHFlowCoord;')
               .replace('#include <color_fragment>', `#include <color_fragment>
-                float ftthPhase = fract(vFTTHFlowCoord * 3.0 - uFlowTime * 0.42);
+                float ftthPhase = fract(vFTTHFlowCoord * 8.0 - uFlowTime * 0.42);
                 float ftthPulse = 1.0 - smoothstep(0.025, 0.19, min(ftthPhase, 1.0 - ftthPhase));
                 float ftthGlow = pow(ftthPulse, 1.35);
                 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0, 0.78, 1.0), ftthGlow * 0.98);`);

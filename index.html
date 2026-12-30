@@ -2185,6 +2185,16 @@
         if (this.currentLevel) this.currentLevel.ftthRoomKey = roomKey;
         const infraPanel = document.getElementById('ftth-infrastructure-controls');
         if (infraPanel) infraPanel.hidden = roomKey !== 'environment';
+
+        // Keep the underground-cable interaction available only in the
+        // Outdoor Network room, where the UnderGround_cables mesh is loaded.
+        const cableButton = document.getElementById('ftth-cable-demo-btn');
+        if (cableButton) {
+          cableButton.hidden = roomKey !== 'environment';
+          cableButton.disabled = roomKey !== 'environment';
+          cableButton.textContent = 'SHOW INTERNET FLOW';
+          cableButton.setAttribute('aria-pressed', 'false');
+        }
         if (roomKey === 'environment' && this.renderer) {
           this.renderer.toneMappingExposure = 0.68;
         } else if (this.renderer) {
@@ -2704,11 +2714,15 @@
       level.spawnYaw = Math.atan2(look.x,look.z);
       level.spawnPitch = 0;
       level.startCameraName = 'FTTH_Front_of_Modern';
-      const pad = APP_CONFIG.playerRadius + 0.6;
-      level.roomBounds.min.x = Math.min(level.roomBounds.min.x,spawn.x-pad);
-      level.roomBounds.max.x = Math.max(level.roomBounds.max.x,spawn.x+pad);
-      level.roomBounds.min.z = Math.min(level.roomBounds.min.z,spawn.z-pad);
-      level.roomBounds.max.z = Math.max(level.roomBounds.max.z,spawn.z+pad);
+      // The previous bounds enclosed only a small pad around the spawn,
+      // which trapped the player in the starting area. Use the outdoor GLB's
+      // full X/Z footprint so the player can walk through the whole site.
+      level.roomBounds.copy(sceneBox);
+      const edgeMargin = Math.min(0.5, Math.max(0, Math.min(sceneBox.getSize(new THREE.Vector3()).x, sceneBox.getSize(new THREE.Vector3()).z) * 0.02));
+      level.roomBounds.min.x += edgeMargin;
+      level.roomBounds.max.x -= edgeMargin;
+      level.roomBounds.min.z += edgeMargin;
+      level.roomBounds.max.z -= edgeMargin;
       console.info('[FTTH] Front-of-Modern spawn:',level.spawnPosition.toArray(),
         'Modern:',modern.name,'gate:',gate && gate.object.name,'clearance:',best.clearance);
       // Find the Cottage's actual front door instead of aiming toward the outdoor spawn.
@@ -5940,11 +5954,13 @@
     setupUndergroundCableFlow(model, level) {
       const cableRoots = [];
       const roadRoots = [];
+      const cableFlowGroups = [];
       const normalize = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       model.updateMatrixWorld(true);
       model.traverse((node) => {
         const key = normalize(node.name);
         if (key === 'undergroundcables') cableRoots.push(node);
+        if (key === 'smspittercables') cableFlowGroups.push(node);
         if (key === 'hiddenraod' || key === 'hiddenroad') roadRoots.push(node);
       });
 
@@ -5954,7 +5970,12 @@
         root.traverse((child) => { if (child !== root && child.isMesh) result.push(child); });
         return result;
       };
-      const cableMeshes = [...new Set(cableRoots.flatMap(collectMeshes))];
+      // Include the visible distribution-cable cylinders grouped under
+      // SM_Spitter&Cables, but exclude the SM_Spitter cabinet itself.
+      const spitterCableMeshes = cableFlowGroups.flatMap((group) =>
+        collectMeshes(group).filter((mesh) => !normalize(mesh.name).includes('smspitter'))
+      );
+      const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting
@@ -5985,36 +6006,50 @@
         if (!hasCableDescendant(road) && !road.isMesh) roadMeshStates.set(road, road.visible);
       });
 
-      const animatedMaterials = [];
+      // Stable black cable material with a UV texture for travelling signal
+      // bands. This avoids custom shader compilation on the imported GLB mesh.
+      const flowCanvas = document.createElement('canvas');
+      flowCanvas.width = 512;
+      flowCanvas.height = 64;
+      const flowContext = flowCanvas.getContext('2d');
+      const flowTexture = new THREE.CanvasTexture(flowCanvas);
+      flowTexture.wrapS = THREE.RepeatWrapping;
+      flowTexture.wrapT = THREE.ClampToEdgeWrapping;
+      flowTexture.repeat.set(2, 1);
+      flowTexture.colorSpace = THREE.SRGBColorSpace || THREE.sRGBEncoding;
+      const drawCableFlowTexture = (enabled) => {
+        flowContext.fillStyle = '#080808';
+        flowContext.fillRect(0, 0, flowCanvas.width, flowCanvas.height);
+        if (enabled) {
+          for (let i = 0; i < 12; i++) {
+            const x = i * 48 + 8;
+            const gradient = flowContext.createLinearGradient(x - 10, 0, x + 12, 0);
+            gradient.addColorStop(0, 'rgba(0,210,255,0)');
+            gradient.addColorStop(0.45, 'rgba(0,210,255,0.95)');
+            gradient.addColorStop(1, 'rgba(0,210,255,0)');
+            flowContext.fillStyle = gradient;
+            flowContext.fillRect(x - 10, 0, 22, flowCanvas.height);
+          }
+        }
+        flowTexture.needsUpdate = true;
+      };
+      drawCableFlowTexture(false);
+
+      const cableMaterials = [];
       cableMeshes.forEach((mesh) => {
         mesh.visible = true;
-        const sources = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        const replacements = sources.map((source) => {
-          if (!source) return source;
-          let material;
-          if (source.isMeshBasicMaterial) {
-            material = new THREE.MeshStandardMaterial({
-              map: source.map || null,
-              color: source.color ? source.color.clone() : new THREE.Color(0xffffff),
-              transparent: source.transparent,
-              opacity: source.opacity,
-              side: source.side,
-              depthWrite: source.depthWrite,
-              alphaMap: source.alphaMap || null,
-              vertexColors: source.vertexColors,
-              roughness: 0.42,
-              metalness: 0.05
-            });
-          } else {
-            material = source.clone();
-          }
-          if (material.emissive) material.emissive.set(0x00cfff);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
-          material.needsUpdate = true;
-          animatedMaterials.push(material);
-          return material;
+        const material = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          map: flowTexture,
+          side: THREE.DoubleSide,
+          depthTest: false,
+          depthWrite: false,
+          toneMapped: false
         });
-        mesh.material = Array.isArray(mesh.material) ? replacements : replacements[0];
+        cableMaterials.push(material);
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(() => material)
+          : material;
       });
 
       level.ftthCableDemo = {
@@ -6022,7 +6057,9 @@
         cableMeshes,
         roadRoots,
         roadMeshStates,
-        animatedMaterials,
+        cableMaterials,
+        flowTexture,
+        drawCableFlowTexture,
         active: false,
         time: 0
       };
@@ -6049,6 +6086,7 @@
       });
       demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
 
+      demo.drawCableFlowTexture(demo.active);
       if (demo.active) {
         // Hide only HiddenRaod/HiddenRoad geometry. Never hide a parent that
         // contains the underground cable mesh.
@@ -6058,10 +6096,7 @@
         });
       } else {
         demo.roadMeshStates.forEach((wasVisible, mesh) => { mesh.visible = wasVisible; });
-        demo.animatedMaterials.forEach((material) => {
-          if (material.emissive) material.emissive.set(0x000000);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
-        });
+        // Keep the cable black when the moving internet-flow dots are stopped.
       }
 
       const button = document.getElementById('ftth-cable-demo-btn');
@@ -6103,15 +6138,11 @@
 
       // First-person hand pose follows walking and mouse click input.
 
-      // Pulse the existing underground cable material while the user runs the demo.
+      // Smooth UV scrolling moves the signal bands directly across the
+      // black cable mesh without custom shader compilation.
       const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
-      if (cableDemo && cableDemo.active) {
-        cableDemo.time += delta;
-        const pulse = 0.8 + (0.5 + 0.5 * Math.sin(cableDemo.time * 5.5)) * 2.8;
-        cableDemo.animatedMaterials.forEach((material) => {
-          if (material.emissive) material.emissive.set(0x00dfff);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = pulse;
-        });
+      if (cableDemo && cableDemo.active && cableDemo.flowTexture) {
+        cableDemo.flowTexture.offset.x = (cableDemo.flowTexture.offset.x - delta * 0.32) % 1;
       }
 
       // Animate ATS cabinet doors independently of embedded GLB clips.

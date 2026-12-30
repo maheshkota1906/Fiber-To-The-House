@@ -2565,6 +2565,11 @@
           center.y <= floorYLimit;
         const name = (String(o.name || '') + ' ' +
           [].concat(o.material).map(m => m && m.name || '').join(' ')).toLowerCase();
+        // Do not recolour FTTH cable/fibre meshes. Their GLB materials carry
+        // the authored strand colours (green, blue, red, cyan, yellow, etc.).
+        // "UnderGroundCables" contains the word "ground", so the broad ground
+        // normalizer below was unintentionally tinting every strand grey.
+        if (/cable|fiber|fibre|spitter|wire/.test(name)) return;
         const namedRoadGround = /road|asphalt|driveway|ground|terrain|concrete|floor|pavement/.test(name);
         if (!flatLargeSurface && !namedRoadGround) return;
         [].concat(o.material).forEach((m) => {
@@ -5977,10 +5982,36 @@
       );
       const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
+      // Set only the two outer shell cylinders identified in the Unity
+      // hierarchy screenshots. Leave all fibre-strand meshes/materials alone.
+      const outerPipeNames = new Set(['group30_pcylinder4', 'group30_pcylinder5']);
+      const outerPipeMeshes = [];
+      model.traverse((node) => {
+        if (!node.isMesh || !outerPipeNames.has(normalize(node.name))) return;
+        const materialToBlack = (source) => {
+          if (!source || !source.isMaterial) return source;
+          const material = source.clone();
+          if (material.color) material.color.setHex(0x000000);
+          if (material.emissive) material.emissive.setHex(0x000000);
+          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
+          material.needsUpdate = true;
+          return material;
+        };
+        node.material = Array.isArray(node.material)
+          ? node.material.map(materialToBlack)
+          : materialToBlack(node.material);
+        outerPipeMeshes.push(node);
+      });
+      console.info('[FTTH] Black outer cylinders:', outerPipeMeshes.map(mesh => mesh.name));
+
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting
       // only Mesh.visible is not enough when an ancestor is hidden.
-      cableRoots.forEach((root) => {
+      // Both authored cable branches may sit below hidden road/ground
+      // parents. Reveal the complete hierarchy for the underground conduit
+      // and the coloured fibre bundle; changing only child Mesh.visible does
+      // not render a mesh while one of its ancestors remains hidden.
+      [...cableRoots, ...cableFlowGroups].forEach((root) => {
         for (let parent = root; parent; parent = parent.parent) parent.visible = true;
       });
       cableMeshes.forEach((mesh) => { mesh.visible = true; });
@@ -6006,8 +6037,9 @@
         if (!hasCableDescendant(road) && !road.isMesh) roadMeshStates.set(road, road.visible);
       });
 
-      // Stable black cable material with a UV texture for travelling signal
-      // bands. This avoids custom shader compilation on the imported GLB mesh.
+      // Transparent signal overlay: keep every authored GLB cable material,
+      // colour and texture untouched. The animated texture is drawn only on a
+      // duplicate surface sitting over the original cable mesh.
       const flowCanvas = document.createElement('canvas');
       flowCanvas.width = 512;
       flowCanvas.height = 64;
@@ -6018,14 +6050,13 @@
       flowTexture.repeat.set(2, 1);
       flowTexture.colorSpace = THREE.SRGBColorSpace || THREE.sRGBEncoding;
       const drawCableFlowTexture = (enabled) => {
-        flowContext.fillStyle = '#080808';
-        flowContext.fillRect(0, 0, flowCanvas.width, flowCanvas.height);
+        flowContext.clearRect(0, 0, flowCanvas.width, flowCanvas.height);
         if (enabled) {
           for (let i = 0; i < 12; i++) {
             const x = i * 48 + 8;
             const gradient = flowContext.createLinearGradient(x - 10, 0, x + 12, 0);
             gradient.addColorStop(0, 'rgba(0,210,255,0)');
-            gradient.addColorStop(0.45, 'rgba(0,210,255,0.95)');
+            gradient.addColorStop(0.45, 'rgba(0,210,255,0.92)');
             gradient.addColorStop(1, 'rgba(0,210,255,0)');
             flowContext.fillStyle = gradient;
             flowContext.fillRect(x - 10, 0, 22, flowCanvas.height);
@@ -6036,28 +6067,45 @@
       drawCableFlowTexture(false);
 
       const cableMaterials = [];
+      const cableOverlays = [];
       cableMeshes.forEach((mesh) => {
         mesh.visible = true;
-        const material = new THREE.MeshBasicMaterial({
+        const overlayMaterial = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           map: flowTexture,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
-          depthTest: false,
+          depthTest: true,
           depthWrite: false,
-          toneMapped: false
+          toneMapped: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
         });
-        cableMaterials.push(material);
-        mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map(() => material)
-          : material;
+        const overlay = new THREE.Mesh(mesh.geometry, overlayMaterial);
+        overlay.name = (mesh.name || 'FTTH_Cable') + '_InternetFlowOverlay';
+        overlay.position.set(0, 0, 0);
+        overlay.rotation.set(0, 0, 0);
+        overlay.scale.set(1, 1, 1);
+        overlay.matrixAutoUpdate = false;
+        overlay.matrix.identity();
+        overlay.frustumCulled = mesh.frustumCulled;
+        overlay.renderOrder = (mesh.renderOrder || 0) + 1;
+        overlay.userData.isFTTHFlowOverlay = true;
+        mesh.add(overlay);
+        cableMaterials.push(overlayMaterial);
+        cableOverlays.push(overlay);
       });
-
       level.ftthCableDemo = {
         cableRoots,
+        cableFlowGroups,
         cableMeshes,
         roadRoots,
         roadMeshStates,
         cableMaterials,
+        cableOverlays,
         flowTexture,
         drawCableFlowTexture,
         active: false,
@@ -6081,7 +6129,7 @@
       demo.time = 0;
 
       // Keep cable ancestors visible so a hidden parent cannot suppress the cable.
-      demo.cableRoots.forEach((root) => {
+      [...demo.cableRoots, ...(demo.cableFlowGroups || [])].forEach((root) => {
         for (let p = root; p; p = p.parent) p.visible = true;
       });
       demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });
@@ -6407,10 +6455,32 @@
         }
       }
 
-      // 3. TRUE MESH COLLISION.
-      // The GLB render meshes are the collision geometry. There are no Box3
-      // colliders and no extra clearance added around the authored meshes.
+      // 3. SELECTIVE MESH COLLISION.
+      // Keep outdoor collision for real physical obstacles, but exclude
+      // ground/road surfaces, underground cables and small decorative pieces.
+      // This prevents false blocking at the spawn and along the walkthrough.
       let meshes = this.currentLevel.meshColliders || [];
+      if (this.currentLevel.ftthRoomKey === 'environment') {
+        // Build the outdoor solid-collider list once per loaded level. Re-filtering
+        // every mesh and rebuilding every world AABB on every WASD step caused
+        // noticeable stalls in the large FTTH environment.
+        const level = this.currentLevel;
+        if (!level._ftthWalkColliders) {
+          level._ftthWalkColliders = level.meshColliders.filter((mesh) => {
+            if (!mesh || !mesh.geometry || !mesh.visible || mesh.userData.isWalkablePlatform) return false;
+            let hierarchyName = '';
+            for (let node = mesh; node; node = node.parent) hierarchyName += ' ' + String(node.name || '').toLowerCase();
+            if (/cable|fiber|fibre|wire|underground|road|asphalt|ground|terrain|pavement|sidewalk|landscape|grass|plant|tree|bush|flower|decal|marking/.test(hierarchyName)) return false;
+            const box = new THREE.Box3().setFromObject(mesh);
+            if (box.isEmpty()) return false;
+            const size = box.getSize(new THREE.Vector3());
+            if (size.y < 0.55) return false;
+            if (Math.max(size.x, size.z) < 0.35 && size.y < 1.0) return false;
+            return true;
+          });
+        }
+        meshes = level._ftthWalkColliders;
+      }
       if (isCustomerHouse) {
         // Retain collision against structural walls/large architectural pieces,
         // but ignore small props, trim, handles and overlapping decorative meshes
@@ -6525,6 +6595,22 @@
       const feetY = from.y - this.currentLevel.eyeHeight;
       const bodyHeights = [feetY + 0.22, feetY + Math.min(1.15, this.currentLevel.eyeHeight * 0.68)];
 
+      // Spawn-overlap recovery: ignore only meshes that already contain the
+      // player's current body position, allowing the player to step out.
+      // Once outside, those meshes immediately behave as normal colliders.
+      const startOverlapMeshes = new Set();
+      const overlapSamples = [
+        new THREE.Vector3(from.x, bodyHeights[0], from.z),
+        new THREE.Vector3(from.x, bodyHeights[1], from.z)
+      ];
+      meshes.forEach((mesh) => {
+        if (!mesh || !mesh.geometry) return;
+        const worldBox = new THREE.Box3().setFromObject(mesh);
+        if (!worldBox.isEmpty() && overlapSamples.some((point) => worldBox.containsPoint(point))) {
+          startOverlapMeshes.add(mesh);
+        }
+      });
+
       const blockedByMesh = (originX, originZ, targetX, targetZ, y) => {
         const vx = targetX - originX;
         const vz = targetZ - originZ;
@@ -6541,31 +6627,25 @@
         const hits = ray.intersectObjects(meshes, false);
         for (let i = 0; i < hits.length; i++) {
           const hitObject = hits[i].object;
-
-          // GameObject_(1) is the intended server-room access point.
-          // The added entry step is walkable floor geometry, not a body blocker.
+          if (startOverlapMeshes.has(hitObject)) continue;
           if (hitObject.userData.isServerRoomAccess ||
               hitObject.userData.isServerRoomStep ||
-              /^GameObject_\(1\)$/i.test(hitObject.name)) continue;
-
+              /^GameObject_\\(1\\)$/i.test(hitObject.name)) continue;
           if (openDoor && (hitObject === openDoor || hitObject.userData.isProductDoorMesh)) continue;
 
           const hitY = hits[i].point.y;
           if (hitY < feetY + 0.03 || hitY > feetY + this.currentLevel.eyeHeight - 0.05) continue;
-
           return true;
         }
         return false;
       };
 
-      // Check both directions. This prevents one-sided GLB wall normals from
-      // allowing the player to pass through a wall.
+      // One-way swept collision avoids treating a wall's exit face as a new
+      // obstacle when the player starts overlapped with an imported mesh.
       for (let i = 0; i < offsets.length; i++) {
         const ox = offsets[i][0], oz = offsets[i][1];
         for (let h = 0; h < bodyHeights.length; h++) {
-          const y = bodyHeights[h];
-          if (blockedByMesh(from.x + ox, from.z + oz, x + ox, z + oz, y) ||
-              blockedByMesh(x + ox, z + oz, from.x + ox, from.z + oz, y)) {
+          if (blockedByMesh(from.x + ox, from.z + oz, x + ox, z + oz, bodyHeights[h])) {
             return false;
           }
         }

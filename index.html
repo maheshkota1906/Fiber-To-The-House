@@ -5982,18 +5982,31 @@
       );
       const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
-      // UnderGround_cables is the dedicated outer conduit hierarchy.
-      // Force every material in this hierarchy to black, regardless of its
-      // original tint, texture brightness or material naming. The coloured
-      // fibre strands are in the separate SM_Spitter&Cables hierarchy and
-      // are deliberately excluded from this operation.
-      cableRoots.flatMap(collectMeshes).forEach((mesh) => {
+      // Target the exact outer-pipe meshes shown in the GLB hierarchy:
+      // SM_UnderGroundCables > group30/group31 > UnderGroundCables,
+      // UnderGroundCables1 ... UnderGroundCables6. Do not target the inner
+      // coloured fibres inside SM_Spitter&Cables.
+      const outerPipeMeshes = [];
+      model.traverse((node) => {
+        if (!node.isMesh || !/^undergroundcables\\d*$/.test(normalize(node.name))) return;
+        let parent = node.parent;
+        let underGroundBranch = false;
+        while (parent) {
+          if (normalize(parent.name) === 'smundergroundcables') {
+            underGroundBranch = true;
+            break;
+          }
+          parent = parent.parent;
+        }
+        if (underGroundBranch) outerPipeMeshes.push(node);
+      });
+      outerPipeMeshes.forEach((mesh) => {
         if (!mesh.material) return;
         const makeBlack = (source) => {
           if (!source || !source.isMaterial) return source;
           const material = source.clone();
-          if (material.color) material.color.setRGB(0.025, 0.028, 0.032);
-          if (material.emissive) material.emissive.setRGB(0, 0, 0);
+          if (material.color) material.color.setHex(0x000000);
+          if (material.emissive) material.emissive.setHex(0x000000);
           if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
           material.needsUpdate = true;
           return material;
@@ -6002,6 +6015,7 @@
           ? mesh.material.map(makeBlack)
           : makeBlack(mesh.material);
       });
+      console.info('[FTTH] Black outer conduit meshes:', outerPipeMeshes.map(mesh => mesh.name));
 
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting

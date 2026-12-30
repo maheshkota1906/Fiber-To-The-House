@@ -5982,27 +5982,13 @@
       );
       const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
-      // Target the exact outer-pipe meshes shown in the GLB hierarchy:
-      // SM_UnderGroundCables > group30/group31 > UnderGroundCables,
-      // UnderGroundCables1 ... UnderGroundCables6. Do not target the inner
-      // coloured fibres inside SM_Spitter&Cables.
+      // Set only the two outer shell cylinders identified in the Unity
+      // hierarchy screenshots. Leave all fibre-strand meshes/materials alone.
+      const outerPipeNames = new Set(['group30_pcylinder4', 'group30_pcylinder5']);
       const outerPipeMeshes = [];
       model.traverse((node) => {
-        if (!node.isMesh || !/^undergroundcables\\d*$/.test(normalize(node.name))) return;
-        let parent = node.parent;
-        let underGroundBranch = false;
-        while (parent) {
-          if (normalize(parent.name) === 'smundergroundcables') {
-            underGroundBranch = true;
-            break;
-          }
-          parent = parent.parent;
-        }
-        if (underGroundBranch) outerPipeMeshes.push(node);
-      });
-      outerPipeMeshes.forEach((mesh) => {
-        if (!mesh.material) return;
-        const makeBlack = (source) => {
+        if (!node.isMesh || !outerPipeNames.has(normalize(node.name))) return;
+        const materialToBlack = (source) => {
           if (!source || !source.isMaterial) return source;
           const material = source.clone();
           if (material.color) material.color.setHex(0x000000);
@@ -6011,11 +5997,12 @@
           material.needsUpdate = true;
           return material;
         };
-        mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map(makeBlack)
-          : makeBlack(mesh.material);
+        node.material = Array.isArray(node.material)
+          ? node.material.map(materialToBlack)
+          : materialToBlack(node.material);
+        outerPipeMeshes.push(node);
       });
-      console.info('[FTTH] Black outer conduit meshes:', outerPipeMeshes.map(mesh => mesh.name));
+      console.info('[FTTH] Black outer cylinders:', outerPipeMeshes.map(mesh => mesh.name));
 
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting

@@ -2196,10 +2196,11 @@
           cableButton.textContent = 'SHOW INTERNET FLOW';
           cableButton.setAttribute('aria-pressed', 'false');
         }
-        if (roomKey === 'environment' && this.renderer) {
-          this.renderer.toneMappingExposure = 0.68;
-        } else if (this.renderer) {
-          this.renderer.toneMappingExposure = 0.82;
+        if (this.renderer) {
+          // Keep the customer-premises room noticeably dimmer than the outdoor scene.
+          this.renderer.toneMappingExposure = roomKey === 'environment' ? 0.68
+            : roomKey === 'house' ? 0.56
+            : 0.72;
         }
         this.scheduleEnvironmentEnhancement();
         this.hideLoading();

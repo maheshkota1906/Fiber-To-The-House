@@ -6278,6 +6278,8 @@
         }
         action.hidden = true;
         panel.hidden = false;
+        const openControl = document.getElementById('ftth-inspection-open');
+        if (openControl) openControl.hidden = true;
         this.updateFTTHInspectionPanel();
       } else if (roomKey === 'environment') {
         title.textContent = this.ftthInspection.officeDone ? 'TASK 02 · UNDERGROUND CABLES' : 'TASK 01 · OUTDOOR SITE';
@@ -6288,7 +6290,9 @@
         list.appendChild(item);
         action.hidden = true;
         panel.hidden = false;
-        progress.textContent = this.ftthInspection.officeDone ? 'Central Office complete · Cable inspection unlocked' : 'Enter the Central Office to begin Task 01';
+        const openControl = document.getElementById('ftth-inspection-open');
+        if (openControl) openControl.hidden = true;
+        progress.textContent = this.ftthInspection.officeDone ? 'CENTRAL OFFICE COMPLETE · CABLE INSPECTION UNLOCKED' : 'ENTER THE CENTRAL OFFICE TO BEGIN TASK 01';
       } else {
         panel.hidden = true;
       }
@@ -6316,7 +6320,9 @@
         row.querySelector('.ftth-check-mark').textContent = complete ? '✓' : '○';
         row.querySelector('.ftth-check-state').textContent = complete ? 'Done' : 'Pending';
       });
-      if (progress) progress.textContent = done + ' / ' + total + ' equipment inspected';
+      if (progress) progress.textContent = done + ' / ' + total + ' EQUIPMENT INSPECTED';
+      const progressFill = document.getElementById('ftth-inspection-progress-fill');
+      if (progressFill) progressFill.style.width = (total ? Math.min(100, done / total * 100) : 0) + '%';
       if (total > 0 && done === total) {
         state.officeDone = true;
         if (progress) progress.textContent = 'CENTRAL OFFICE INSPECTION DONE · Exit the room to continue';
@@ -7324,17 +7330,40 @@
     #ftth-cable-demo-btn:hover{filter:brightness(1.18);transform:translateY(-1px)}
     #ftth-cable-demo-btn[aria-pressed="true"]{background:linear-gradient(135deg,#7c183d,#c02668);border-color:#fb82b5}
     @media(max-width:620px){#ftth-cable-demo-btn{right:12px;bottom:68px;padding:11px 13px}}
-    #ftth-inspection-panel{position:fixed;top:84px;right:18px;width:min(350px,calc(100vw - 28px));max-height:55vh;overflow:auto;z-index:105;padding:15px;border:1px solid rgba(75,210,245,.55);border-radius:14px;background:rgba(3,20,34,.94);color:#eafaff;box-shadow:0 12px 36px rgba(0,0,0,.38);backdrop-filter:blur(12px);font:12px Inter,sans-serif}
+    #ftth-inspection-panel{position:fixed;inset:5px 5px 22px;z-index:180;display:flex;flex-direction:column;overflow:hidden;border:1px solid #1c6b91;border-radius:12px;background:#06182a;color:#eaf7ff;box-shadow:0 18px 60px #000a;font:12px Inter,Arial,sans-serif}
     #ftth-inspection-panel[hidden]{display:none!important}
-    #ftth-inspection-title{font:800 13px Inter,sans-serif;letter-spacing:.06em;margin-bottom:9px}
-    #ftth-inspection-progress{font-size:11px;color:#9ed9e9;margin:10px 0}
-    #ftth-inspection-list{display:grid;gap:6px}
-    .ftth-check-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:7px;align-items:center;padding:7px 8px;border-radius:8px;background:rgba(255,255,255,.06)}
-    .ftth-check-mark{color:#9ca3af;font-weight:900}.ftth-check-name{overflow-wrap:anywhere}.ftth-check-state{font-size:10px;color:#9ca3af}
-    .ftth-check-row.is-done{background:rgba(16,185,129,.13)}.ftth-check-row.is-done .ftth-check-mark,.ftth-check-row.is-done .ftth-check-state{color:#34d399}
-    #ftth-inspection-action{width:100%;margin-top:10px;border:0;border-radius:8px;padding:10px;background:#20c5ed;color:#05202c;font:800 11px Inter,sans-serif;cursor:pointer}
+    .ftth-ui-head{height:38px;flex:0 0 38px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#0b3856;border-bottom:1px solid #17638a;font-weight:900;letter-spacing:.07em}
+    #ftth-inspection-close{border:1px solid #5d8aa2;border-radius:7px;background:#102d43;color:#fff;padding:5px 12px;font-weight:800;cursor:pointer}
+    .ftth-ui-body{min-height:0;flex:1;display:flex;flex-direction:column;margin:10px 14px 12px;border:1px solid #204e6b;border-radius:10px;background:#081e30;overflow:hidden}
+    .ftth-ui-brand{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:12px;padding:0 15px;background:#0b2e4d;border-bottom:3px solid #27b8d8}
+    .ftth-ui-brand strong{font-size:15px}.ftth-ui-brand small{display:block;color:#9bbdce;font-size:9px;letter-spacing:.08em}
+    .ftth-ui-tabs{display:flex;gap:5px;margin-left:auto}
+    .ftth-ui-tab{padding:8px 15px;border:1px solid #315d78;border-radius:8px;background:#102d46;color:#b7d0df;font-weight:800}
+    .ftth-ui-tab.active{background:#138ab7;color:white;border-color:#39d1f1}
+    .ftth-ui-section{padding:10px 12px;background:#0d3554;font-size:14px;font-weight:900}
+    .ftth-ui-stagebar{display:flex;gap:4px;padding:7px 10px;background:#0a263d;overflow-x:auto}
+    .ftth-ui-stage{flex:1;min-width:120px;padding:8px 10px;border:1px solid #47667b;border-radius:6px;background:linear-gradient(#28485e,#142f45);color:#d5e6ef;font-size:10px;font-weight:900;white-space:nowrap}
+    .ftth-ui-stage.active{background:linear-gradient(#1aa6d1,#08729d);border-color:#59dcf5;color:white}
+    .ftth-ui-stage.locked{opacity:.42}
+    .ftth-ui-workspace{min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(245px,.85fr);gap:10px;padding:10px;background:#071b2a}
+    .ftth-ui-plan{min-height:220px;overflow:auto;border:1px solid #31546a;border-radius:8px;background:#061522;padding:12px}
+    .ftth-ui-plan-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding-bottom:9px;border-bottom:1px solid #254357}
+    .ftth-ui-plan-head strong{font-size:13px}.ftth-ui-plan-head small{color:#9bb7c8;font-size:9px}
+    #ftth-inspection-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;padding-top:12px}
+    .ftth-check-row{min-height:62px;display:grid;grid-template-columns:25px minmax(0,1fr);grid-template-rows:auto auto;gap:2px 7px;align-items:center;padding:8px;border:1px solid #31556c;border-radius:7px;background:linear-gradient(145deg,#17364b,#0b2234);cursor:default}
+    .ftth-check-mark{grid-row:1/3;display:grid;place-items:center;width:23px;height:23px;border:1px solid #5d8298;border-radius:50%;color:#a7c4d5;font-weight:900}
+    .ftth-check-name{font-size:10px;font-weight:800;overflow-wrap:anywhere}.ftth-check-state{font-size:9px;color:#91aebf}
+    .ftth-check-row.is-done{border-color:#20b78a;background:linear-gradient(145deg,#12483f,#0b2b30)}.ftth-check-row.is-done .ftth-check-mark{background:#13a879;border-color:#4de0ad;color:white}.ftth-check-row.is-done .ftth-check-state{color:#56e0b0}
+    .ftth-ui-guide{display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid #31546a;border-radius:8px;background:#0b263a}
+    .ftth-ui-guide h3{margin:0;font-size:13px;color:#e9f8ff}.ftth-ui-guide p{margin:0;color:#abc5d4;font-size:11px;line-height:1.55}
+    #ftth-inspection-progress{padding:10px;border-radius:7px;background:#102f43;color:#bfeeff;font-size:11px;font-weight:800}
+    .ftth-ui-progress-track{height:7px;overflow:hidden;border-radius:8px;background:#233e50}.ftth-ui-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#1bb7dc,#37d6a1);transition:width .25s}
+    #ftth-inspection-action{width:100%;margin-top:auto;border:0;border-radius:7px;padding:12px;background:linear-gradient(90deg,#1396c0,#18b8d4);color:#042033;font:900 11px Inter,sans-serif;cursor:pointer}
     #ftth-inspection-action[hidden]{display:none!important}
-    @media(max-width:620px){#ftth-inspection-panel{top:62px;right:10px;max-height:42vh;padding:11px}}
+    #ftth-inspection-open{position:fixed;right:16px;top:16px;z-index:170;border:1px solid #36c7ed;border-radius:8px;padding:10px 14px;background:#092e49;color:#e8fbff;font-weight:900;box-shadow:0 6px 22px #0008;cursor:pointer}
+    #ftth-inspection-open[hidden]{display:none!important}
+    @media(max-width:760px){.ftth-ui-workspace{grid-template-columns:1fr;overflow:auto}.ftth-ui-guide{min-height:150px}.ftth-ui-tabs{display:none}.ftth-ui-stage{min-width:155px}.ftth-ui-body{margin:7px}.ftth-ui-brand{height:48px;flex-basis:48px}}
+    @media(max-width:480px){#ftth-inspection-panel{inset:3px 3px 12px}.ftth-ui-workspace{padding:6px}.ftth-ui-plan{padding:8px}#ftth-inspection-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
     #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
     #ftth-office-prompt[hidden]{display:none!important}
     #ftth-office-prompt span{display:flex;flex-direction:column;gap:3px}
@@ -7344,11 +7373,18 @@
     #ftth-office-enter:disabled{opacity:.6;cursor:wait}
     @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
   </style>
+  <button id="ftth-inspection-open" type="button" hidden>OPEN INSPECTION CONTROLS</button>
   <section id="ftth-inspection-panel" hidden aria-live="polite">
-    <div id="ftth-inspection-title">TASK 01 · CENTRAL OFFICE</div>
-    <div id="ftth-inspection-list"></div>
-    <div id="ftth-inspection-progress"></div>
-    <button id="ftth-inspection-action" type="button" hidden>EXIT TO OUTDOOR ROAD</button>
+    <header class="ftth-ui-head"><span>FTTH · PROJECT CONTROLS</span><button id="ftth-inspection-close" type="button">✕ CLOSE</button></header>
+    <div class="ftth-ui-body">
+      <div class="ftth-ui-brand"><div><strong>FTTH Network Training</strong><small>PROJECT INSPECTION WORKSPACE</small></div><nav class="ftth-ui-tabs"><span class="ftth-ui-tab">Components</span><span class="ftth-ui-tab active">Procedures</span><span class="ftth-ui-tab">FTTH Process</span></nav></div>
+      <div class="ftth-ui-section" id="ftth-inspection-title">TASK 01 · CENTRAL OFFICE EQUIPMENT INSPECTION</div>
+      <nav class="ftth-ui-stagebar"><button class="ftth-ui-stage active" type="button">01 CENTRAL OFFICE</button><button class="ftth-ui-stage locked" type="button" disabled>02 UNDERGROUND CABLES</button></nav>
+      <div class="ftth-ui-workspace">
+        <div class="ftth-ui-plan"><div class="ftth-ui-plan-head"><strong>FTTH · EQUIPMENT INSPECTION PLAN</strong><small>SELECT EACH EQUIPMENT IN THE 3D ROOM TO INSPECT</small></div><div id="ftth-inspection-list"></div></div>
+        <aside class="ftth-ui-guide"><h3>INSPECTION PROCEDURE</h3><p id="ftth-inspection-instruction">Select each listed equipment in the 3D Central Office. Review its component details to mark the inspection complete.</p><div id="ftth-inspection-progress">0 / 0 EQUIPMENT INSPECTED</div><div class="ftth-ui-progress-track"><div id="ftth-inspection-progress-fill" class="ftth-ui-progress-fill"></div></div><button id="ftth-inspection-action" type="button" hidden>EXIT TO OUTDOOR ROAD</button></aside>
+      </div>
+    </div>
   </section>
   <button id="ftth-cable-demo-btn" type="button" aria-pressed="false">SHOW INTERNET FLOW</button>
   <div id="ftth-office-prompt" hidden role="dialog" aria-label="Central Office entrance">
@@ -7357,6 +7393,11 @@
   </div>
   <script>
     (() => {
+      const inspectionPanel = document.getElementById("ftth-inspection-panel");
+      const inspectionOpen = document.getElementById("ftth-inspection-open");
+      const inspectionClose = document.getElementById("ftth-inspection-close");
+      if (inspectionOpen && inspectionPanel) inspectionOpen.addEventListener("click", () => { inspectionPanel.hidden = false; inspectionOpen.hidden = true; });
+      if (inspectionClose && inspectionPanel && inspectionOpen) inspectionClose.addEventListener("click", () => { inspectionPanel.hidden = true; inspectionOpen.hidden = false; });
       const cableDemoButton = document.getElementById("ftth-cable-demo-btn");
       if (cableDemoButton) {
         cableDemoButton.addEventListener("click", () => {

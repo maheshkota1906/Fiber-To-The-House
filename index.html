@@ -5982,22 +5982,32 @@
       );
       const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
-      // The outer underground conduit shells are separate from the coloured
-      // fibre strands under SM_Spitter&Cables. Match the original reference:
-      // dark/black outer ducts, while leaving every inner fibre material intact.
-      const spitterMeshSet = new Set(spitterCableMeshes);
-      cableRoots.flatMap(collectMeshes).forEach((mesh) => {
-        if (spitterMeshSet.has(mesh) || !mesh.material) return;
-        const darken = (source) => {
+      // Darken only the neutral/white outer conduit meshes. The GLB's
+      // coloured inner strands have saturated material colours and are left
+      // exactly as authored. The outer shell may be nested under either
+      // UnderGround_cables or SM_Spitter&Cables, so inspect both hierarchies.
+      const conduitRoots = [...new Set([...cableRoots, ...cableFlowGroups])];
+      const conduitMeshes = [...new Set(conduitRoots.flatMap(collectMeshes))];
+      conduitMeshes.forEach((mesh) => {
+        if (!mesh.material) return;
+        const darkenNeutral = (source) => {
           if (!source || !source.isMaterial) return source;
           const material = source.clone();
-          if (material.color) material.color.setHex(0x17191c);
-          material.needsUpdate = true;
+          if (!material.color) return material;
+          const color = material.color;
+          const max = Math.max(color.r, color.g, color.b);
+          const min = Math.min(color.r, color.g, color.b);
+          const saturation = max > 0 ? (max - min) / max : 0;
+          // White/grey conduit shells are neutral; retain saturated strand colours.
+          if (saturation < 0.18 && max > 0.42) {
+            material.color.setHex(0x17191c);
+            material.needsUpdate = true;
+          }
           return material;
         };
         mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map(darken)
-          : darken(mesh.material);
+          ? mesh.material.map(darkenNeutral)
+          : darkenNeutral(mesh.material);
       });
 
       // The authored cable sits inside nested Environment / ground groups.

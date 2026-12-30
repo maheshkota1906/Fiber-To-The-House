@@ -3004,7 +3004,10 @@
       const routerApproach = endWorld.clone().addScaledVector(horizontal, -edgeOffset);
       // Keep the cable above floor level: route it along the wall/skirting
       // and beneath the desktop, then rise beside the desk to the router.
-      const cableRunY = floorY + Math.max(0.22, (modelBox.max.y - modelBox.min.y) * 0.055);
+      // Keep the horizontal run clearly suspended above the floor (not on the ground).
+      // Use a larger clearance because the House GLB is scaled differently across exports.
+      const roomHeight = modelBox.max.y - modelBox.min.y;
+      const cableRunY = floorY + Math.max(0.48, roomHeight * 0.13);
       const wallDrop = new THREE.Vector3(startWorld.x, cableRunY, startWorld.z);
       const underDesk = new THREE.Vector3(routerApproach.x, cableRunY, routerApproach.z);
       const deskRise = new THREE.Vector3(routerApproach.x, endWorld.y - 0.10, routerApproach.z);

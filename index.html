@@ -2968,6 +2968,50 @@
       return { title: lvl.name, glb: 'scene.glb', startCamera: lvl.startCameraName || cams[0] || '', products };
     }
 
+    /* Add the indoor customer drop lead between the authored router and wall socket plugs. */
+    setupFTTHHouseDropCable(model, level) {
+      const findExact = (names) => {
+        let result = null;
+        model.traverse((node) => {
+          if (!result && names.includes(String(node.name || '').trim())) result = node;
+        });
+        return result;
+      };
+      const routerPlug = findExact(['Router_Plug (1)', 'Router_Plug']);
+      const socketPlug = findExact(['SocketPLUG']);
+      if (!routerPlug || !socketPlug) {
+        console.warn('[FTTH] Indoor drop cable skipped; connector nodes not found.', {
+          routerPlug: !!routerPlug, socketPlug: !!socketPlug
+        });
+        return false;
+      }
+      model.updateMatrixWorld(true);
+      const routerBox = new THREE.Box3().setFromObject(routerPlug);
+      const socketBox = new THREE.Box3().setFromObject(socketPlug);
+      if (routerBox.isEmpty() || socketBox.isEmpty()) return false;
+      // Use the centre of each plug's visible bounds as the cable termination.
+      const startWorld = routerBox.getCenter(new THREE.Vector3());
+      const endWorld = socketBox.getCenter(new THREE.Vector3());
+      const distance = startWorld.distanceTo(endWorld);
+      if (distance < 0.01) return false;
+      const midWorld = startWorld.clone().lerp(endWorld, 0.5);
+      // A small natural service-loop sag keeps the lead from looking like a rigid rod.
+      midWorld.y -= Math.min(0.12, Math.max(0.025, distance * 0.035));
+      const points = [startWorld, startWorld.clone().lerp(midWorld, 0.55), midWorld, midWorld.clone().lerp(endWorld, 0.55), endWorld]
+        .map(point => model.worldToLocal(point.clone()));
+      const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+      const geometry = new THREE.TubeGeometry(curve, Math.max(32, Math.ceil(distance * 48)), 0.006, 8, false);
+      const material = new THREE.MeshStandardMaterial({ color: 0x080b0e, roughness: 0.82, metalness: 0.02 });
+      const cable = new THREE.Mesh(geometry, material);
+      cable.name = 'FTTH_Indoor_Router_To_Socket_Black_Drop_Cable';
+      cable.userData.ftthIndoorDropCable = true;
+      cable.renderOrder = 5;
+      model.add(cable);
+      level.ftthIndoorDropCable = cable;
+      console.info('[FTTH] Indoor black drop cable connected Router plug to Socket plug.');
+      return true;
+    }
+
     setupUploadedModel(gltf, fileName, cfg) {
       const level = new Level('custom-glb', (cfg && cfg.title) || fileName);
       level.sourceFileName = String(fileName || '');
@@ -3010,6 +3054,7 @@
               ? this.applyStartCamera(level, model, cfg)
               : (this.applyGateSpawn(level, model) || this.applyStartCamera(level, model, cfg)));
       if (spawnMode === 'outdoor-road') this.normalizeFTTHOutdoorMaterials(model);
+      if (cfg && cfg.roomKey === 'house') this.setupFTTHHouseDropCable(model, level);
 
       if (gltf.animations && gltf.animations.length > 0) {
         level.mixer = new THREE.AnimationMixer(model);

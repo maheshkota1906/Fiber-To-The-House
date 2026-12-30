@@ -6,8 +6,8 @@ A browser-based Three.js walkthrough using the same first-person exploration arc
 
 The landing page opens a room-selection screen with three FTTH environments:
 
-- **Central Office** — `Assets/CentralOffice.glb`
-- **Outdoor Network** — `Assets/FTTH_Environment.glb`
+- **Central Office** — `Assets/FTTH_CentralOffice_Optimized.glb`
+- **Outdoor Network** — `Assets/FTTH_Environment_Optimized.glb`
 - **Customer Premises** — `Assets/House.glb`
 
 All three GLB files are present in the repository.

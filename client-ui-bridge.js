@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const EMBED_URL = 'hcia-transmission-vr-lab.html?embed=1&app=components&rev=7';
+  const EMBED_URL = 'ftth-project-ui.html?embed=1&app=procedures&rev=1';
 
   function boot() {
     let tries = 0;
@@ -9,7 +9,7 @@
       const app = window.app;
       if (!app || !app.camera || !app.renderer || !window.THREE) {
         if (++tries < 150) window.setTimeout(waitForApp, 100);
-        else console.error('[HCIA UI] Walkthrough app was not ready; floating UI was not initialized.');
+        else console.error('[FTTH UI] Walkthrough app was not ready; floating UI was not initialized.');
         return;
       }
       if (window.__hciaFloatingUI) return;
@@ -18,7 +18,7 @@
       // interactive and avoids fragile canvas-texture/pointer-event forwarding.
       const panel = document.createElement('section');
       panel.id = 'hcia-floating-panel';
-      panel.setAttribute('aria-label', 'Optical Transmission project controls');
+      panel.setAttribute('aria-label', 'FTTH project controls');
       panel.style.cssText = [
         // Preserve the original full-size centred project workspace.
         'position:fixed', 'left:50%', 'top:50%',
@@ -40,16 +40,16 @@
       const bar = document.createElement('div');
       bar.style.cssText = 'height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 16px;background:linear-gradient(90deg,#082b4b,#0b4164);color:#eafaff;font:700 12px Inter,Arial,sans-serif;letter-spacing:.04em';
       const heading = document.createElement('span');
-      heading.textContent = 'OPTICAL TRANSMISSION · PROJECT CONTROLS';
+      heading.textContent = 'FTTH · PROJECT CONTROLS';
       const close = document.createElement('button');
       close.type = 'button';
       close.textContent = '✕  Close';
-      close.setAttribute('aria-label', 'Close HCIA interface');
+      close.setAttribute('aria-label', 'Close FTTH interface');
       close.style.cssText = 'border:1px solid rgba(190,230,255,.35);border-radius:7px;background:rgba(2,18,35,.72);color:#fff;padding:6px 10px;font:600 12px Inter,Arial,sans-serif;cursor:pointer';
       bar.append(heading, close);
 
       const iframe = document.createElement('iframe');
-      iframe.title = 'Optical Transmission project interactive workspace';
+      iframe.title = 'FTTH project interactive workspace';
       iframe.src = EMBED_URL;
       iframe.allow = 'clipboard-read; clipboard-write';
       iframe.style.cssText = 'display:block;flex:1 1 auto;width:100%;height:calc(100% - 42px);min-height:0;border:0;background:#06183a';

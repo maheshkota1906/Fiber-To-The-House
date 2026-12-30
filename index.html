@@ -6006,8 +6006,9 @@
         if (!hasCableDescendant(road) && !road.isMesh) roadMeshStates.set(road, road.visible);
       });
 
-      // Stable black cable material with a UV texture for travelling signal
-      // bands. This avoids custom shader compilation on the imported GLB mesh.
+      // Transparent signal overlay: keep every authored GLB cable material,
+      // colour and texture untouched. The animated texture is drawn only on a
+      // duplicate surface sitting over the original cable mesh.
       const flowCanvas = document.createElement('canvas');
       flowCanvas.width = 512;
       flowCanvas.height = 64;
@@ -6018,14 +6019,13 @@
       flowTexture.repeat.set(2, 1);
       flowTexture.colorSpace = THREE.SRGBColorSpace || THREE.sRGBEncoding;
       const drawCableFlowTexture = (enabled) => {
-        flowContext.fillStyle = '#080808';
-        flowContext.fillRect(0, 0, flowCanvas.width, flowCanvas.height);
+        flowContext.clearRect(0, 0, flowCanvas.width, flowCanvas.height);
         if (enabled) {
           for (let i = 0; i < 12; i++) {
             const x = i * 48 + 8;
             const gradient = flowContext.createLinearGradient(x - 10, 0, x + 12, 0);
             gradient.addColorStop(0, 'rgba(0,210,255,0)');
-            gradient.addColorStop(0.45, 'rgba(0,210,255,0.95)');
+            gradient.addColorStop(0.45, 'rgba(0,210,255,0.92)');
             gradient.addColorStop(1, 'rgba(0,210,255,0)');
             flowContext.fillStyle = gradient;
             flowContext.fillRect(x - 10, 0, 22, flowCanvas.height);
@@ -6036,28 +6036,44 @@
       drawCableFlowTexture(false);
 
       const cableMaterials = [];
+      const cableOverlays = [];
       cableMeshes.forEach((mesh) => {
         mesh.visible = true;
-        const material = new THREE.MeshBasicMaterial({
+        const overlayMaterial = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           map: flowTexture,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
-          depthTest: false,
+          depthTest: true,
           depthWrite: false,
-          toneMapped: false
+          toneMapped: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
         });
-        cableMaterials.push(material);
-        mesh.material = Array.isArray(mesh.material)
-          ? mesh.material.map(() => material)
-          : material;
+        const overlay = new THREE.Mesh(mesh.geometry, overlayMaterial);
+        overlay.name = (mesh.name || 'FTTH_Cable') + '_InternetFlowOverlay';
+        overlay.position.set(0, 0, 0);
+        overlay.rotation.set(0, 0, 0);
+        overlay.scale.set(1, 1, 1);
+        overlay.matrixAutoUpdate = false;
+        overlay.matrix.identity();
+        overlay.frustumCulled = mesh.frustumCulled;
+        overlay.renderOrder = (mesh.renderOrder || 0) + 1;
+        overlay.userData.isFTTHFlowOverlay = true;
+        mesh.add(overlay);
+        cableMaterials.push(overlayMaterial);
+        cableOverlays.push(overlay);
       });
-
       level.ftthCableDemo = {
         cableRoots,
         cableMeshes,
         roadRoots,
         roadMeshStates,
         cableMaterials,
+        cableOverlays,
         flowTexture,
         drawCableFlowTexture,
         active: false,

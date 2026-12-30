@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const ASSETS = [
     { id: "environment", label: "Environment", file: "Assets/FTTH_Environment.glb" },
-    { id: "central-office", label: "Central Office", file: "Assets/CentralOffice.glb" },
+    { id: "central-office", label: "Central Office", file: "Assets/FTTH_CentralOffice.glb" },
     { id: "house", label: "House", file: "Assets/House.glb" }
   ];
 

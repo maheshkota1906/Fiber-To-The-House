@@ -103,62 +103,22 @@ function drawLogo(c, which, x, y, w, h) { const im = LOGO[which]; if (!im.comple
 function brandArcs(c, cx, cy, r, lw, alpha = 1) { c.save(); c.globalAlpha = alpha; c.lineCap = 'round'; c.lineWidth = lw; [['#EAC97F', r], ['#CE4F5A', r - lw * 1.6], ['#00BCFF', r - lw * 3.2]].forEach(([col, rr2]) => { c.strokeStyle = col; c.beginPath(); c.arc(cx, cy, rr2, Math.PI * 1.08, Math.PI * 1.92); c.stroke(); }); c.restore(); }
 function brandStripe(c, x, y, w, h) { const seg = [['#00BCFF', 0.5], ['#CE4F5A', 0.25], ['#EAC97F', 0.25]]; let xx = x; for (const [col, f] of seg) { c.fillStyle = col; c.fillRect(xx, y, w * f, h); xx += w * f; } }
 
-/* ---------- Client Server Room GLB environment ---------- */
-const SERVER_ROOM_GLB = new URL('Assets/Rooms/ServerRoom_Optimized_Under25MB.glb', location.href);
-const roomLoader = new GLTFLoader();
+/* ---------- FTTH project UI host environment ----------
+   The Optical Transmission reference lab expected a separate server-room GLB.
+   FTTH uses its own 3D site in the parent page, so this embedded workspace must
+   not fetch that unrelated asset. Keep an empty pickable list; live FTTH
+   equipment is mirrored from the parent walkthrough through client-ui-bridge.
+*/
 let serverRoomRoot = null;
-let serverRoomBounds = new THREE.Box3();
-let serverRoomAssets = [];
-try {
-  const roomGltf = await roomLoader.loadAsync(SERVER_ROOM_GLB.href);
-  serverRoomRoot = roomGltf.scene;
-  serverRoomRoot.name = 'ClientServerRoomGLB';
-  serverRoomRoot.updateMatrixWorld(true);
-  const initialBounds = new THREE.Box3().setFromObject(serverRoomRoot);
-  if (initialBounds.isEmpty()) throw new Error('ServerRoom GLB has no visible geometry.');
-  const initialSize = initialBounds.getSize(new THREE.Vector3());
-  const horizontalSpan = Math.max(initialSize.x, initialSize.z);
-  if (!Number.isFinite(horizontalSpan) || horizontalSpan <= 0) throw new Error('ServerRoom GLB has invalid dimensions.');
-  serverRoomRoot.scale.setScalar(14 / horizontalSpan);
-  serverRoomRoot.updateMatrixWorld(true);
-  const scaledBounds = new THREE.Box3().setFromObject(serverRoomRoot);
-  const scaledCenter = scaledBounds.getCenter(new THREE.Vector3());
-  serverRoomRoot.position.x -= scaledCenter.x;
-  serverRoomRoot.position.y -= scaledBounds.min.y;
-  serverRoomRoot.position.z -= scaledCenter.z;
-  serverRoomRoot.updateMatrixWorld(true);
-  serverRoomBounds.setFromObject(serverRoomRoot);
-  serverRoomRoot.traverse(node => {
-    if (!node.isMesh) return;
-    node.castShadow = true;
-    node.receiveShadow = true;
-    node.userData.kind = 'roomAsset';
-    node.userData.assetName = node.name || node.parent?.name || 'Server Room equipment';
-    serverRoomAssets.push(node);
-  });
-  scene.add(serverRoomRoot);
-  scene.background = new THREE.Color(0x071A3B);
-  scene.fog = null;
-  const roomSize = serverRoomBounds.getSize(new THREE.Vector3());
-  const spawnZ = serverRoomBounds.max.z - Math.max(1.8, roomSize.z * 0.16);
-  rig.position.set(0, 0, 0);
-  camera.position.set(0, 1.6, spawnZ);
-  yaw = 0;
-  pitch = -0.08;
-  camera.rotation.set(pitch, yaw, 0);
-  console.info('[HCIA] Client ServerRoom GLB loaded:', SERVER_ROOM_GLB.href, 'assets:', serverRoomAssets.length, 'bounds:', roomSize.toArray());
-  const loadEl = document.getElementById('load');
-  if (loadEl) loadEl.remove();
-} catch (roomError) {
-  console.error('[HCIA] Could not load the required ServerRoom GLB:', roomError);
-  const loadEl = document.getElementById('load');
-  if (loadEl) {
-    loadEl.textContent = 'Server Room model could not be loaded. Check Assets/Rooms/ServerRoom_Optimized_Under25MB.glb and refresh.';
-    loadEl.style.zIndex = '20';
-  }
-  throw roomError;
-}
-
+const serverRoomBounds = new THREE.Box3();
+const serverRoomAssets = [];
+scene.background = new THREE.Color(0x071A3B);
+scene.fog = null;
+rig.position.set(0, 0, 0);
+camera.position.set(0, 1.6, 0);
+yaw = 0;
+pitch = -0.08;
+camera.rotation.set(pitch, yaw, 0);
 /* =====================================================================
    EQUIPMENT (board layouts from the HCIA-Transmission V3.0 lab guide)
    ===================================================================== */

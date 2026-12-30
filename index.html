@@ -6540,6 +6540,22 @@
       const feetY = from.y - this.currentLevel.eyeHeight;
       const bodyHeights = [feetY + 0.22, feetY + Math.min(1.15, this.currentLevel.eyeHeight * 0.68)];
 
+      // Spawn-overlap recovery: ignore only meshes that already contain the
+      // player's current body position, allowing the player to step out.
+      // Once outside, those meshes immediately behave as normal colliders.
+      const startOverlapMeshes = new Set();
+      const overlapSamples = [
+        new THREE.Vector3(from.x, bodyHeights[0], from.z),
+        new THREE.Vector3(from.x, bodyHeights[1], from.z)
+      ];
+      meshes.forEach((mesh) => {
+        if (!mesh || !mesh.geometry) return;
+        const worldBox = new THREE.Box3().setFromObject(mesh);
+        if (!worldBox.isEmpty() && overlapSamples.some((point) => worldBox.containsPoint(point))) {
+          startOverlapMeshes.add(mesh);
+        }
+      });
+
       const blockedByMesh = (originX, originZ, targetX, targetZ, y) => {
         const vx = targetX - originX;
         const vz = targetZ - originZ;
@@ -6556,31 +6572,25 @@
         const hits = ray.intersectObjects(meshes, false);
         for (let i = 0; i < hits.length; i++) {
           const hitObject = hits[i].object;
-
-          // GameObject_(1) is the intended server-room access point.
-          // The added entry step is walkable floor geometry, not a body blocker.
+          if (startOverlapMeshes.has(hitObject)) continue;
           if (hitObject.userData.isServerRoomAccess ||
               hitObject.userData.isServerRoomStep ||
-              /^GameObject_\(1\)$/i.test(hitObject.name)) continue;
-
+              /^GameObject_\\(1\\)$/i.test(hitObject.name)) continue;
           if (openDoor && (hitObject === openDoor || hitObject.userData.isProductDoorMesh)) continue;
 
           const hitY = hits[i].point.y;
           if (hitY < feetY + 0.03 || hitY > feetY + this.currentLevel.eyeHeight - 0.05) continue;
-
           return true;
         }
         return false;
       };
 
-      // Check both directions. This prevents one-sided GLB wall normals from
-      // allowing the player to pass through a wall.
+      // One-way swept collision avoids treating a wall's exit face as a new
+      // obstacle when the player starts overlapped with an imported mesh.
       for (let i = 0; i < offsets.length; i++) {
         const ox = offsets[i][0], oz = offsets[i][1];
         for (let h = 0; h < bodyHeights.length; h++) {
-          const y = bodyHeights[h];
-          if (blockedByMesh(from.x + ox, from.z + oz, x + ox, z + oz, y) ||
-              blockedByMesh(x + ox, z + oz, from.x + ox, from.z + oz, y)) {
+          if (blockedByMesh(from.x + ox, from.z + oz, x + ox, z + oz, bodyHeights[h])) {
             return false;
           }
         }

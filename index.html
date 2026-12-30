@@ -3001,8 +3001,11 @@
       if (horizontal.lengthSq() > 0.0001) horizontal.normalize();
       const edgeOffset = Math.min(0.42, Math.max(0.18, distance * 0.16));
       const routerApproach = endWorld.clone().addScaledVector(horizontal, -edgeOffset);
-      const wallDrop = new THREE.Vector3(startWorld.x, floorY + 0.07, startWorld.z);
-      const underDesk = new THREE.Vector3(routerApproach.x, floorY + 0.07, routerApproach.z);
+      // Keep the cable above floor level: route it along the wall/skirting
+      // and beneath the desktop, then rise beside the desk to the router.
+      const cableRunY = floorY + Math.max(0.22, (modelBox.max.y - modelBox.min.y) * 0.055);
+      const wallDrop = new THREE.Vector3(startWorld.x, cableRunY, startWorld.z);
+      const underDesk = new THREE.Vector3(routerApproach.x, cableRunY, routerApproach.z);
       const deskRise = new THREE.Vector3(routerApproach.x, endWorld.y - 0.10, routerApproach.z);
       const points = [
         startWorld,

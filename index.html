@@ -7330,40 +7330,40 @@
     #ftth-cable-demo-btn:hover{filter:brightness(1.18);transform:translateY(-1px)}
     #ftth-cable-demo-btn[aria-pressed="true"]{background:linear-gradient(135deg,#7c183d,#c02668);border-color:#fb82b5}
     @media(max-width:620px){#ftth-cable-demo-btn{right:12px;bottom:68px;padding:11px 13px}}
-    #ftth-inspection-panel{position:fixed;inset:5px 5px 22px;z-index:180;display:flex;flex-direction:column;overflow:hidden;border:1px solid #1c6b91;border-radius:12px;background:#06182a;color:#eaf7ff;box-shadow:0 18px 60px #000a;font:12px Inter,Arial,sans-serif}
+    #ftth-inspection-panel{position:fixed;right:16px;bottom:18px;width:min(650px,calc(100vw - 32px));max-height:min(430px,68vh);z-index:105;display:flex;flex-direction:column;overflow:hidden;border:1px solid #27617d;border-radius:10px;background:rgba(5,22,36,.96);color:#eaf7ff;box-shadow:0 12px 34px #0009;font:11px Inter,Arial,sans-serif}
     #ftth-inspection-panel[hidden]{display:none!important}
-    .ftth-ui-head{height:38px;flex:0 0 38px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#0b3856;border-bottom:1px solid #17638a;font-weight:900;letter-spacing:.07em}
-    #ftth-inspection-close{border:1px solid #5d8aa2;border-radius:7px;background:#102d43;color:#fff;padding:5px 12px;font-weight:800;cursor:pointer}
-    .ftth-ui-body{min-height:0;flex:1;display:flex;flex-direction:column;margin:10px 14px 12px;border:1px solid #204e6b;border-radius:10px;background:#081e30;overflow:hidden}
-    .ftth-ui-brand{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:12px;padding:0 15px;background:#0b2e4d;border-bottom:3px solid #27b8d8}
-    .ftth-ui-brand strong{font-size:15px}.ftth-ui-brand small{display:block;color:#9bbdce;font-size:9px;letter-spacing:.08em}
-    .ftth-ui-tabs{display:flex;gap:5px;margin-left:auto}
-    .ftth-ui-tab{padding:8px 15px;border:1px solid #315d78;border-radius:8px;background:#102d46;color:#b7d0df;font-weight:800}
+    .ftth-ui-head{height:32px;flex:0 0 32px;display:flex;align-items:center;justify-content:space-between;padding:0 11px;background:#0b3856;border-bottom:1px solid #17638a;font-size:10px;font-weight:900;letter-spacing:.06em}
+    #ftth-inspection-close{border:1px solid #5d8aa2;border-radius:5px;background:#102d43;color:#fff;padding:3px 9px;font-size:9px;font-weight:800;cursor:pointer}
+    .ftth-ui-body{min-height:0;display:flex;flex-direction:column;overflow:auto}
+    .ftth-ui-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;background:#0b2e4d;border-bottom:2px solid #27b8d8}
+    .ftth-ui-brand strong{font-size:12px}.ftth-ui-brand small{display:block;margin-top:2px;color:#9bbdce;font-size:8px;letter-spacing:.06em}
+    .ftth-ui-tabs{display:flex;gap:4px}
+    .ftth-ui-tab{padding:5px 9px;border:1px solid #315d78;border-radius:5px;background:#102d46;color:#b7d0df;font-size:9px;font-weight:800}
     .ftth-ui-tab.active{background:#138ab7;color:white;border-color:#39d1f1}
-    .ftth-ui-section{padding:10px 12px;background:#0d3554;font-size:14px;font-weight:900}
-    .ftth-ui-stagebar{display:flex;gap:4px;padding:7px 10px;background:#0a263d;overflow-x:auto}
-    .ftth-ui-stage{flex:1;min-width:120px;padding:8px 10px;border:1px solid #47667b;border-radius:6px;background:linear-gradient(#28485e,#142f45);color:#d5e6ef;font-size:10px;font-weight:900;white-space:nowrap}
-    .ftth-ui-stage.active{background:linear-gradient(#1aa6d1,#08729d);border-color:#59dcf5;color:white}
-    .ftth-ui-stage.locked{opacity:.42}
-    .ftth-ui-workspace{min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(245px,.85fr);gap:10px;padding:10px;background:#071b2a}
-    .ftth-ui-plan{min-height:220px;overflow:auto;border:1px solid #31546a;border-radius:8px;background:#061522;padding:12px}
-    .ftth-ui-plan-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding-bottom:9px;border-bottom:1px solid #254357}
-    .ftth-ui-plan-head strong{font-size:13px}.ftth-ui-plan-head small{color:#9bb7c8;font-size:9px}
-    #ftth-inspection-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;padding-top:12px}
-    .ftth-check-row{min-height:62px;display:grid;grid-template-columns:25px minmax(0,1fr);grid-template-rows:auto auto;gap:2px 7px;align-items:center;padding:8px;border:1px solid #31556c;border-radius:7px;background:linear-gradient(145deg,#17364b,#0b2234);cursor:default}
-    .ftth-check-mark{grid-row:1/3;display:grid;place-items:center;width:23px;height:23px;border:1px solid #5d8298;border-radius:50%;color:#a7c4d5;font-weight:900}
-    .ftth-check-name{font-size:10px;font-weight:800;overflow-wrap:anywhere}.ftth-check-state{font-size:9px;color:#91aebf}
+    .ftth-ui-section{padding:7px 10px;background:#0d3554;font-size:11px;font-weight:900}
+    .ftth-ui-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(190px,.9fr);gap:8px;padding:8px;background:#071b2a}
+    .ftth-ui-plan{min-width:0;overflow:auto;border:1px solid #31546a;border-radius:6px;background:#061522;padding:8px}
+    .ftth-ui-plan-head{display:flex;justify-content:space-between;gap:8px;align-items:center;padding-bottom:6px;border-bottom:1px solid #254357}
+    .ftth-ui-plan-head strong{font-size:10px}.ftth-ui-plan-head small{color:#9bb7c8;font-size:7px;text-align:right}
+    .ftth-site-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:center;padding:12px 2px 7px}
+    .ftth-flow-node{position:relative;min-height:48px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:5px 3px;border:1px solid #35718a;border-radius:5px;background:linear-gradient(145deg,#123c54,#0b2639);text-align:center}
+    .ftth-flow-node:not(:last-child):after{content:'➜';position:absolute;right:-9px;top:16px;z-index:2;color:#36c8e8;font-size:12px;font-weight:900}
+    .ftth-flow-node strong{font-size:8px;line-height:1.2}.ftth-flow-node small{font-size:7px;color:#9ec9d9}
+    .ftth-flow-node.active{border-color:#3be0ba;box-shadow:0 0 10px #12b98b55}.ftth-flow-node.locked{opacity:.55}
+    #ftth-inspection-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding-top:7px}
+    .ftth-check-row{min-height:36px;display:grid;grid-template-columns:18px minmax(0,1fr);grid-template-rows:auto auto;gap:1px 5px;align-items:center;padding:5px;border:1px solid #31556c;border-radius:5px;background:linear-gradient(145deg,#17364b,#0b2234)}
+    .ftth-check-mark{grid-row:1/3;display:grid;place-items:center;width:17px;height:17px;border:1px solid #5d8298;border-radius:50%;color:#a7c4d5;font-size:9px;font-weight:900}
+    .ftth-check-name{font-size:8px;font-weight:800;overflow-wrap:anywhere}.ftth-check-state{font-size:7px;color:#91aebf}
     .ftth-check-row.is-done{border-color:#20b78a;background:linear-gradient(145deg,#12483f,#0b2b30)}.ftth-check-row.is-done .ftth-check-mark{background:#13a879;border-color:#4de0ad;color:white}.ftth-check-row.is-done .ftth-check-state{color:#56e0b0}
-    .ftth-ui-guide{display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid #31546a;border-radius:8px;background:#0b263a}
-    .ftth-ui-guide h3{margin:0;font-size:13px;color:#e9f8ff}.ftth-ui-guide p{margin:0;color:#abc5d4;font-size:11px;line-height:1.55}
-    #ftth-inspection-progress{padding:10px;border-radius:7px;background:#102f43;color:#bfeeff;font-size:11px;font-weight:800}
-    .ftth-ui-progress-track{height:7px;overflow:hidden;border-radius:8px;background:#233e50}.ftth-ui-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#1bb7dc,#37d6a1);transition:width .25s}
-    #ftth-inspection-action{width:100%;margin-top:auto;border:0;border-radius:7px;padding:12px;background:linear-gradient(90deg,#1396c0,#18b8d4);color:#042033;font:900 11px Inter,sans-serif;cursor:pointer}
+    .ftth-ui-guide{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid #31546a;border-radius:6px;background:#0b263a}
+    .ftth-ui-guide h3{margin:0;font-size:10px;color:#e9f8ff}.ftth-ui-guide p{margin:0;color:#abc5d4;font-size:9px;line-height:1.4}
+    #ftth-inspection-progress{padding:7px;border-radius:5px;background:#102f43;color:#bfeeff;font-size:9px;font-weight:800}
+    .ftth-ui-progress-track{height:5px;overflow:hidden;border-radius:8px;background:#233e50}.ftth-ui-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#1bb7dc,#37d6a1);transition:width .25s}
+    #ftth-inspection-action{width:100%;margin-top:auto;border:0;border-radius:5px;padding:8px;background:linear-gradient(90deg,#1396c0,#18b8d4);color:#042033;font:900 9px Inter,sans-serif;cursor:pointer}
     #ftth-inspection-action[hidden]{display:none!important}
-    #ftth-inspection-open{position:fixed;right:16px;top:16px;z-index:170;border:1px solid #36c7ed;border-radius:8px;padding:10px 14px;background:#092e49;color:#e8fbff;font-weight:900;box-shadow:0 6px 22px #0008;cursor:pointer}
+    #ftth-inspection-open{position:fixed;right:16px;bottom:16px;z-index:104;border:1px solid #36c7ed;border-radius:7px;padding:8px 11px;background:#092e49;color:#e8fbff;font-size:10px;font-weight:900;box-shadow:0 6px 22px #0008;cursor:pointer}
     #ftth-inspection-open[hidden]{display:none!important}
-    @media(max-width:760px){.ftth-ui-workspace{grid-template-columns:1fr;overflow:auto}.ftth-ui-guide{min-height:150px}.ftth-ui-tabs{display:none}.ftth-ui-stage{min-width:155px}.ftth-ui-body{margin:7px}.ftth-ui-brand{height:48px;flex-basis:48px}}
-    @media(max-width:480px){#ftth-inspection-panel{inset:3px 3px 12px}.ftth-ui-workspace{padding:6px}.ftth-ui-plan{padding:8px}#ftth-inspection-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:620px){#ftth-inspection-panel{right:8px;bottom:8px;width:calc(100vw - 16px);max-height:58vh}.ftth-ui-workspace{grid-template-columns:1fr}.ftth-ui-guide{display:grid;grid-template-columns:1fr 1fr;align-items:center}.ftth-ui-guide h3,.ftth-ui-guide p{grid-column:1/-1}.ftth-ui-tabs{display:none}.ftth-site-flow{gap:4px}.ftth-flow-node strong{font-size:7px}} 
     #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
     #ftth-office-prompt[hidden]{display:none!important}
     #ftth-office-prompt span{display:flex;flex-direction:column;gap:3px}
@@ -7379,10 +7379,18 @@
     <div class="ftth-ui-body">
       <div class="ftth-ui-brand"><div><strong>FTTH Network Training</strong><small>PROJECT INSPECTION WORKSPACE</small></div><nav class="ftth-ui-tabs"><span class="ftth-ui-tab">Components</span><span class="ftth-ui-tab active">Procedures</span><span class="ftth-ui-tab">FTTH Process</span></nav></div>
       <div class="ftth-ui-section" id="ftth-inspection-title">TASK 01 · CENTRAL OFFICE EQUIPMENT INSPECTION</div>
-      <nav class="ftth-ui-stagebar"><button class="ftth-ui-stage active" type="button">01 CENTRAL OFFICE</button><button class="ftth-ui-stage locked" type="button" disabled>02 UNDERGROUND CABLES</button></nav>
       <div class="ftth-ui-workspace">
-        <div class="ftth-ui-plan"><div class="ftth-ui-plan-head"><strong>FTTH · EQUIPMENT INSPECTION PLAN</strong><small>SELECT EACH EQUIPMENT IN THE 3D ROOM TO INSPECT</small></div><div id="ftth-inspection-list"></div></div>
-        <aside class="ftth-ui-guide"><h3>INSPECTION PROCEDURE</h3><p id="ftth-inspection-instruction">Select each listed equipment in the 3D Central Office. Review its component details to mark the inspection complete.</p><div id="ftth-inspection-progress">0 / 0 EQUIPMENT INSPECTED</div><div class="ftth-ui-progress-track"><div id="ftth-inspection-progress-fill" class="ftth-ui-progress-fill"></div></div><button id="ftth-inspection-action" type="button" hidden>EXIT TO OUTDOOR ROAD</button></aside>
+        <div class="ftth-ui-plan">
+          <div class="ftth-ui-plan-head"><strong>FTTH SITE LAYOUT & WORKING PATH</strong><small>SELECT EQUIPMENT IN THE 3D SITE TO INSPECT</small></div>
+          <div class="ftth-site-flow">
+            <div class="ftth-flow-node active"><strong>01 · CENTRAL OFFICE</strong><small>OLT / ODF / Power</small></div>
+            <div class="ftth-flow-node"><strong>02 · UNDERGROUND</strong><small>Ducts & fibre cable</small></div>
+            <div class="ftth-flow-node locked"><strong>03 · SPLITTER</strong><small>Distribution point</small></div>
+            <div class="ftth-flow-node locked"><strong>04 · CUSTOMER</strong><small>ONT / Router</small></div>
+          </div>
+          <div id="ftth-inspection-list"></div>
+        </div>
+        <aside class="ftth-ui-guide"><h3>WORKING PROCEDURE</h3><p id="ftth-inspection-instruction">Step 01: Inspect Central Office equipment. Select each listed component in the 3D site and review its details.</p><div id="ftth-inspection-progress">0 / 0 EQUIPMENT INSPECTED</div><div class="ftth-ui-progress-track"><div id="ftth-inspection-progress-fill" class="ftth-ui-progress-fill"></div></div><button id="ftth-inspection-action" type="button" hidden>CONTINUE TO OUTDOOR SITE</button></aside>
       </div>
     </div>
   </section>

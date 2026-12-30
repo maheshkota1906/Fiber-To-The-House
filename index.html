@@ -6278,8 +6278,6 @@
         }
         action.hidden = true;
         panel.hidden = false;
-        const openControl = document.getElementById('ftth-inspection-open');
-        if (openControl) openControl.hidden = true;
         this.updateFTTHInspectionPanel();
       } else if (roomKey === 'environment') {
         title.textContent = this.ftthInspection.officeDone ? 'TASK 02 · UNDERGROUND CABLES' : 'TASK 01 · OUTDOOR SITE';
@@ -6290,8 +6288,6 @@
         list.appendChild(item);
         action.hidden = true;
         panel.hidden = false;
-        const openControl = document.getElementById('ftth-inspection-open');
-        if (openControl) openControl.hidden = true;
         progress.textContent = this.ftthInspection.officeDone ? 'CENTRAL OFFICE COMPLETE · CABLE INSPECTION UNLOCKED' : 'ENTER THE CENTRAL OFFICE TO BEGIN TASK 01';
       } else {
         panel.hidden = true;
@@ -7361,8 +7357,6 @@
     .ftth-ui-progress-track{height:5px;overflow:hidden;border-radius:8px;background:#233e50}.ftth-ui-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#1bb7dc,#37d6a1);transition:width .25s}
     #ftth-inspection-action{width:100%;margin-top:auto;border:0;border-radius:5px;padding:8px;background:linear-gradient(90deg,#1396c0,#18b8d4);color:#042033;font:900 9px Inter,sans-serif;cursor:pointer}
     #ftth-inspection-action[hidden]{display:none!important}
-    #ftth-inspection-open{position:fixed;right:16px;bottom:16px;z-index:104;border:1px solid #36c7ed;border-radius:7px;padding:8px 11px;background:#092e49;color:#e8fbff;font-size:10px;font-weight:900;box-shadow:0 6px 22px #0008;cursor:pointer}
-    #ftth-inspection-open[hidden]{display:none!important}
     @media(max-width:620px){#ftth-inspection-panel{right:8px;bottom:8px;width:calc(100vw - 16px);max-height:58vh}.ftth-ui-workspace{grid-template-columns:1fr}.ftth-ui-guide{display:grid;grid-template-columns:1fr 1fr;align-items:center}.ftth-ui-guide h3,.ftth-ui-guide p{grid-column:1/-1}.ftth-ui-tabs{display:none}.ftth-site-flow{gap:4px}.ftth-flow-node strong{font-size:7px}} 
     #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
     #ftth-office-prompt[hidden]{display:none!important}
@@ -7373,7 +7367,6 @@
     #ftth-office-enter:disabled{opacity:.6;cursor:wait}
     @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
   </style>
-  <button id="ftth-inspection-open" type="button" hidden>OPEN INSPECTION CONTROLS</button>
   <section id="ftth-inspection-panel" hidden aria-live="polite">
     <header class="ftth-ui-head"><span>FTTH · PROJECT CONTROLS</span><button id="ftth-inspection-close" type="button">✕ CLOSE</button></header>
     <div class="ftth-ui-body">
@@ -7402,10 +7395,8 @@
   <script>
     (() => {
       const inspectionPanel = document.getElementById("ftth-inspection-panel");
-      const inspectionOpen = document.getElementById("ftth-inspection-open");
       const inspectionClose = document.getElementById("ftth-inspection-close");
-      if (inspectionOpen && inspectionPanel) inspectionOpen.addEventListener("click", () => { inspectionPanel.hidden = false; inspectionOpen.hidden = true; });
-      if (inspectionClose && inspectionPanel && inspectionOpen) inspectionClose.addEventListener("click", () => { inspectionPanel.hidden = true; inspectionOpen.hidden = false; });
+      if (inspectionClose && inspectionPanel) inspectionClose.addEventListener("click", () => { inspectionPanel.hidden = true; });
       const cableDemoButton = document.getElementById("ftth-cable-demo-btn");
       if (cableDemoButton) {
         cableDemoButton.addEventListener("click", () => {

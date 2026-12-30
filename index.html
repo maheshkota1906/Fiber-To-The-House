@@ -2124,13 +2124,13 @@
     async openFTTHRoom(roomKey) {
       const rooms = {
         "central-office": {
-          path: "Assets/CentralOffice.glb",
+          path: "Assets/FTTH_CentralOffice_Optimized.glb",
           title: "FTTH Central Office · Server Room",
           subtitle: "Loading OLT and central-office equipment...",
           spawnMode: "interior-room"
         },
         "environment": {
-          path: "Assets/FTTH_Environment.glb",
+          path: "Assets/FTTH_Environment_Optimized.glb",
           title: "FTTH Outdoor Environment",
           subtitle: "Loading the FTTH outdoor network environment...",
           spawnMode: "outdoor-road"
@@ -7204,7 +7204,7 @@
             await app.openFTTHRoom("environment");
           } catch (error) {
             console.error("[FTTH] Could not load outdoor environment:", error);
-            alert("Could not load the Outdoor Environment. Please check Assets/FTTH_Environment.glb.");
+            alert("Could not load the Outdoor Environment. Please check Assets/FTTH_Environment_Optimized.glb.");
           } finally {
             loading = false;
             enterButton.disabled = false;

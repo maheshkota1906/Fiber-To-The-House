@@ -4919,17 +4919,19 @@
         pivot.attach(door);
         pivot.updateMatrixWorld(true);
 
-        // Keep the authored Hinge_low rotation as the TRUE closed pose.
-        // The door must rotate relative to that pose, not from world identity.
+        // The GLB currently stores this rectifier door in its OPEN pose.
+        // Treat that authored pose as the open target, then rotate the hinge
+        // back by 120° so the cabinet loads with the door visibly CLOSED.
         const axis = new THREE.Vector3(0, 1, 0);
-        const closedQuat = pivot.quaternion.clone();
-
-        // Apply exactly 120° around the hinge's LOCAL Y axis.
-        // Multiplying after closedQuat keeps the original hinge orientation
-        // and produces a true hinged-door swing.
+        const openQuat = pivot.quaternion.clone();
         const openAngle = THREE.MathUtils.degToRad(120);
-        const swingQuat = new THREE.Quaternion().setFromAxisAngle(axis, -openAngle);
-        const openQuat = closedQuat.clone().multiply(swingQuat);
+        const closeSwingQuat = new THREE.Quaternion().setFromAxisAngle(axis, openAngle);
+        const closedQuat = openQuat.clone().multiply(closeSwingQuat);
+
+        // Apply the closed pose immediately on load. The normal interactive
+        // animation will then interpolate closed -> authored-open on click.
+        pivot.quaternion.copy(closedQuat);
+        pivot.updateMatrixWorld(true);
 
         const it = add({
           kind: 'hinge',

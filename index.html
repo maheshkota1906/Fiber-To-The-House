@@ -2565,6 +2565,11 @@
           center.y <= floorYLimit;
         const name = (String(o.name || '') + ' ' +
           [].concat(o.material).map(m => m && m.name || '').join(' ')).toLowerCase();
+        // Do not recolour FTTH cable/fibre meshes. Their GLB materials carry
+        // the authored strand colours (green, blue, red, cyan, yellow, etc.).
+        // "UnderGroundCables" contains the word "ground", so the broad ground
+        // normalizer below was unintentionally tinting every strand grey.
+        if (/cable|fiber|fibre|spitter|wire/.test(name)) return;
         const namedRoadGround = /road|asphalt|driveway|ground|terrain|concrete|floor|pavement/.test(name);
         if (!flatLargeSurface && !namedRoadGround) return;
         [].concat(o.material).forEach((m) => {

@@ -6410,7 +6410,14 @@
       // 3. TRUE MESH COLLISION.
       // The GLB render meshes are the collision geometry. There are no Box3
       // colliders and no extra clearance added around the authored meshes.
-      let meshes = this.currentLevel.meshColliders || [];
+      // The outdoor FTTH GLB contains dense overlapping site, road, fence,
+      // landscaping and cable meshes. Treating every render mesh as a solid
+      // player collider can trap the player at the spawn point. For the outdoor
+      // inspection phase, use the full scene roomBounds as the walkable limit
+      // and leave mesh collision enabled for the indoor House / Central Office.
+      let meshes = this.currentLevel.ftthRoomKey === 'environment'
+        ? []
+        : (this.currentLevel.meshColliders || []);
       if (isCustomerHouse) {
         // Retain collision against structural walls/large architectural pieces,
         // but ignore small props, trim, handles and overlapping decorative meshes

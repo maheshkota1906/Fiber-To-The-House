@@ -5980,7 +5980,11 @@
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting
       // only Mesh.visible is not enough when an ancestor is hidden.
-      cableRoots.forEach((root) => {
+      // Both authored cable branches may sit below hidden road/ground
+      // parents. Reveal the complete hierarchy for the underground conduit
+      // and the coloured fibre bundle; changing only child Mesh.visible does
+      // not render a mesh while one of its ancestors remains hidden.
+      [...cableRoots, ...cableFlowGroups].forEach((root) => {
         for (let parent = root; parent; parent = parent.parent) parent.visible = true;
       });
       cableMeshes.forEach((mesh) => { mesh.visible = true; });
@@ -6069,6 +6073,7 @@
       });
       level.ftthCableDemo = {
         cableRoots,
+        cableFlowGroups,
         cableMeshes,
         roadRoots,
         roadMeshStates,
@@ -6097,7 +6102,7 @@
       demo.time = 0;
 
       // Keep cable ancestors visible so a hidden parent cannot suppress the cable.
-      demo.cableRoots.forEach((root) => {
+      [...demo.cableRoots, ...(demo.cableFlowGroups || [])].forEach((root) => {
         for (let p = root; p; p = p.parent) p.visible = true;
       });
       demo.cableMeshes.forEach((mesh) => { mesh.visible = true; });

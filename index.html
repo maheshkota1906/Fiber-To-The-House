@@ -6058,13 +6058,17 @@
         const flowCanvas = document.createElement('canvas');
         flowCanvas.width = 512; flowCanvas.height = 32;
         const ctx = flowCanvas.getContext('2d');
-        ctx.fillStyle = '#07131b'; ctx.fillRect(0, 0, 512, 32);
-        for (let x = 8; x < 512; x += 42) {
-          const glow = ctx.createRadialGradient(x, 16, 1, x, 16, 10);
-          glow.addColorStop(0, 'rgba(80,235,255,1)');
-          glow.addColorStop(0.35, 'rgba(0,180,255,.8)');
-          glow.addColorStop(1, 'rgba(0,180,255,0)');
-          ctx.fillStyle = glow; ctx.fillRect(x - 10, 4, 20, 24);
+        // Repeating pale-green optical signal markers, matching an aerial FTTH drop.
+        ctx.clearRect(0, 0, 512, 32);
+        for (let x = 8; x < 512; x += 34) {
+          const glow = ctx.createRadialGradient(x, 16, 1, x, 16, 11);
+          glow.addColorStop(0, 'rgba(220,255,190,1)');
+          glow.addColorStop(0.38, 'rgba(120,255,115,.98)');
+          glow.addColorStop(1, 'rgba(30,190,70,0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.ellipse(x, 16, 10, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
         }
         const flowTexture = new THREE.CanvasTexture(flowCanvas);
         flowTexture.wrapS = THREE.RepeatWrapping;
@@ -6077,28 +6081,31 @@
           const targetBox = worldBox(route.target);
           if (targetBox.isEmpty()) return;
           const end = targetBox.getCenter(new THREE.Vector3());
-          // Terminate on the roof/top surface of each building, not at ground level.
-          end.x = targetBox.getCenter(new THREE.Vector3()).x;
-          end.z = targetBox.getCenter(new THREE.Vector3()).z;
-          end.y = targetBox.max.y - Math.max(0.04, (targetBox.max.y - targetBox.min.y) * 0.015);
+          // Land the drop near the roof edge and keep a shallow aerial span,
+          // like a real pole/FAT-to-premises fibre service drop.
+          const centre = targetBox.getCenter(new THREE.Vector3());
+          end.x = centre.x;
+          end.z = centre.z;
+          end.y = targetBox.max.y - Math.max(0.08, (targetBox.max.y - targetBox.min.y) * 0.08);
 
           const span = start.distanceTo(end);
-          const lane = route.lane * Math.max(1, Math.min(span * 0.08, 1.5));
+          const lane = route.lane * Math.max(1, Math.min(span * 0.04, 0.8));
           const mid = start.clone().lerp(end, 0.5);
           mid.x += lane;
-          mid.y = Math.max(start.y, end.y) + Math.max(0.18, span * 0.025);
+          // A small amount of natural sag instead of the exaggerated high arch.
+          mid.y = Math.min(start.y, end.y) - Math.max(0.10, span * 0.012);
           const points = [
             start.clone(),
-            new THREE.Vector3(start.x, mid.y, start.z),
+            start.clone().lerp(mid, 0.28),
             mid.clone(),
-            new THREE.Vector3(end.x, mid.y, end.z),
+            mid.clone().lerp(end, 0.72),
             end.clone()
           ].map(localPoint);
-          const curve = new THREE.CatmullRomCurve3(points);
-          // Slim black drop cable; the cyan overlay is thinner so the jacket remains visible.
-          const jacketGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.009, 8, false);
+          const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+          // Thin dark-green outdoor fibre jacket with a separate moving green signal.
+          const jacketGeometry = new THREE.TubeGeometry(curve, Math.max(64, Math.ceil(span * 12)), 0.006, 8, false);
           const jacket = new THREE.Mesh(jacketGeometry, new THREE.MeshStandardMaterial({
-            color: 0x090d12, roughness: 0.72, metalness: 0.12
+            color: 0x123d19, roughness: 0.78, metalness: 0.02
           }));
           jacket.name = 'FTTH_' + route.id + '_Black_Fibre_Jacket';
           jacket.userData.ftthFibreRoute = route.id;
@@ -6106,9 +6113,9 @@
           jacket.renderOrder = 3;
           model.add(jacket);
 
-          const flowGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.0035, 6, false);
+          const flowGeometry = new THREE.TubeGeometry(curve, Math.max(64, Math.ceil(span * 12)), 0.0042, 6, false);
           const flow = new THREE.Mesh(flowGeometry, new THREE.MeshBasicMaterial({
-            color: 0x7deeff, map: flowTexture, transparent: true, opacity: 0.95,
+            color: 0x75ff83, map: flowTexture, transparent: true, opacity: 0.95,
             blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
           }));
           flow.name = 'FTTH_' + route.id + '_Animated_Optical_Signal';

@@ -6062,9 +6062,9 @@
         ctx.clearRect(0, 0, 512, 32);
         for (let x = 8; x < 512; x += 34) {
           const glow = ctx.createRadialGradient(x, 16, 1, x, 16, 11);
-          glow.addColorStop(0, 'rgba(220,255,190,1)');
-          glow.addColorStop(0.38, 'rgba(120,255,115,.98)');
-          glow.addColorStop(1, 'rgba(30,190,70,0)');
+          glow.addColorStop(0, 'rgba(35,38,42,1)');
+          glow.addColorStop(0.38, 'rgba(12,15,18,.98)');
+          glow.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = glow;
           ctx.beginPath();
           ctx.ellipse(x, 16, 10, 7, 0, 0, Math.PI * 2);
@@ -6115,7 +6115,7 @@
 
           const flowGeometry = new THREE.TubeGeometry(curve, Math.max(64, Math.ceil(span * 12)), 0.0042, 6, false);
           const flow = new THREE.Mesh(flowGeometry, new THREE.MeshBasicMaterial({
-            color: 0x75ff83, map: flowTexture, transparent: true, opacity: 0.95,
+            color: 0x080b0e, map: flowTexture, transparent: true, opacity: 0.95,
             blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
           }));
           flow.name = 'FTTH_' + route.id + '_Animated_Optical_Signal';

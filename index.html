@@ -6047,7 +6047,8 @@
         const atsBox = worldBox(ats);
         if (atsBox.isEmpty()) return null;
         const start = atsBox.getCenter(new THREE.Vector3());
-        start.y = atsBox.min.y + Math.max(0.12, (atsBox.max.y - atsBox.min.y) * 0.12);
+        // Take both outgoing fibre drops from the upper cable exit of the ATS.
+        start.y = atsBox.max.y - Math.max(0.04, (atsBox.max.y - atsBox.min.y) * 0.06);
 
         const localPoint = (point) => model.worldToLocal(point.clone());
         const routes = [
@@ -6076,25 +6077,26 @@
           const targetBox = worldBox(route.target);
           if (targetBox.isEmpty()) return;
           const end = targetBox.getCenter(new THREE.Vector3());
-          // Terminate at the nearest ground-level side of each building.
-          end.x = THREE.MathUtils.clamp(start.x, targetBox.min.x, targetBox.max.x);
-          end.z = THREE.MathUtils.clamp(start.z, targetBox.min.z, targetBox.max.z);
-          end.y = targetBox.min.y + 0.10;
+          // Terminate on the roof/top surface of each building, not at ground level.
+          end.x = targetBox.getCenter(new THREE.Vector3()).x;
+          end.z = targetBox.getCenter(new THREE.Vector3()).z;
+          end.y = targetBox.max.y - Math.max(0.04, (targetBox.max.y - targetBox.min.y) * 0.015);
 
           const span = start.distanceTo(end);
           const lane = route.lane * Math.max(1, Math.min(span * 0.08, 1.5));
           const mid = start.clone().lerp(end, 0.5);
           mid.x += lane;
-          const low = Math.min(start.y, end.y) + 0.06;
+          mid.y = Math.max(start.y, end.y) + Math.max(0.18, span * 0.025);
           const points = [
             start.clone(),
-            new THREE.Vector3(start.x, low, start.z),
-            new THREE.Vector3(mid.x, low, mid.z),
-            new THREE.Vector3(end.x, low, end.z),
+            new THREE.Vector3(start.x, mid.y, start.z),
+            mid.clone(),
+            new THREE.Vector3(end.x, mid.y, end.z),
             end.clone()
           ].map(localPoint);
           const curve = new THREE.CatmullRomCurve3(points);
-          const jacketGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.035, 8, false);
+          // Slim black drop cable; the cyan overlay is thinner so the jacket remains visible.
+          const jacketGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.009, 8, false);
           const jacket = new THREE.Mesh(jacketGeometry, new THREE.MeshStandardMaterial({
             color: 0x090d12, roughness: 0.72, metalness: 0.12
           }));
@@ -6104,7 +6106,7 @@
           jacket.renderOrder = 3;
           model.add(jacket);
 
-          const flowGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.012, 6, false);
+          const flowGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.0035, 6, false);
           const flow = new THREE.Mesh(flowGeometry, new THREE.MeshBasicMaterial({
             color: 0x7deeff, map: flowTexture, transparent: true, opacity: 0.95,
             blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false

@@ -2130,7 +2130,7 @@
           spawnMode: "interior-room"
         },
         "environment": {
-          path: "Assets/FTTH_Environment_Optimized.glb",
+          path: "Assets/FTTH_Environment.glb",
           title: "FTTH Outdoor Environment",
           subtitle: "Loading the FTTH outdoor network environment...",
           spawnMode: "outdoor-road"
@@ -2183,6 +2183,7 @@
           fileName
         );
         if (this.currentLevel) this.currentLevel.ftthRoomKey = roomKey;
+        this.startFTTHInspection(roomKey);
         const infraPanel = document.getElementById('ftth-infrastructure-controls');
         if (infraPanel) infraPanel.hidden = roomKey !== 'environment';
 
@@ -2565,10 +2566,12 @@
           center.y <= floorYLimit;
         const name = (String(o.name || '') + ' ' +
           [].concat(o.material).map(m => m && m.name || '').join(' ')).toLowerCase();
-        // Do not recolour FTTH cable/fibre meshes. Their GLB materials carry
-        // the authored strand colours (green, blue, red, cyan, yellow, etc.).
-        // "UnderGroundCables" contains the word "ground", so the broad ground
-        // normalizer below was unintentionally tinting every strand grey.
+        // These two exact outer-shell cylinders use the original GLB material
+        // "lambert10" with baseColorFactor [0,0,0,1]. Never run road/ground
+        // normalization on them; keep the authored pure-black material intact.
+        const exactOuterPipe = /^(group30_pcylinder4|group30_pcylinder5)$/i.test(o.name || '');
+        if (exactOuterPipe) return;
+        // Preserve all authored cable/fibre material assignments.
         if (/cable|fiber|fibre|spitter|wire/.test(name)) return;
         const namedRoadGround = /road|asphalt|driveway|ground|terrain|concrete|floor|pavement/.test(name);
         if (!flatLargeSurface && !namedRoadGround) return;
@@ -3930,6 +3933,9 @@
       product._forceNarrationOnSelect = false;
       product._projectUISelection = selectedFromProjectUI;
       this.selectedProduct = product;
+      if (this.currentLevel && this.currentLevel.ftthRoomKey === 'central-office') {
+        this.markFTTHOfficeItemInspected(product);
+      }
       // These named WDM subrack entries represent documentation/board plans,
       // not inspectable 3D board models. Hide only their inspector viewport.
       const rectifierPreviewIdentity = [
@@ -4913,17 +4919,19 @@
         pivot.attach(door);
         pivot.updateMatrixWorld(true);
 
-        // Keep the authored Hinge_low rotation as the TRUE closed pose.
-        // The door must rotate relative to that pose, not from world identity.
+        // The GLB currently stores this rectifier door in its OPEN pose.
+        // Treat that authored pose as the open target, then rotate the hinge
+        // back by 120° so the cabinet loads with the door visibly CLOSED.
         const axis = new THREE.Vector3(0, 1, 0);
-        const closedQuat = pivot.quaternion.clone();
-
-        // Apply exactly 120° around the hinge's LOCAL Y axis.
-        // Multiplying after closedQuat keeps the original hinge orientation
-        // and produces a true hinged-door swing.
+        const openQuat = pivot.quaternion.clone();
         const openAngle = THREE.MathUtils.degToRad(120);
-        const swingQuat = new THREE.Quaternion().setFromAxisAngle(axis, -openAngle);
-        const openQuat = closedQuat.clone().multiply(swingQuat);
+        const closeSwingQuat = new THREE.Quaternion().setFromAxisAngle(axis, openAngle);
+        const closedQuat = openQuat.clone().multiply(closeSwingQuat);
+
+        // Apply the closed pose immediately on load. The normal interactive
+        // animation will then interpolate closed -> authored-open on click.
+        pivot.quaternion.copy(closedQuat);
+        pivot.updateMatrixWorld(true);
 
         const it = add({
           kind: 'hinge',
@@ -5982,27 +5990,22 @@
       );
       const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
-      // Set only the two outer shell cylinders identified in the Unity
-      // hierarchy screenshots. Leave all fibre-strand meshes/materials alone.
+      // The original GLB already assigns lambert10 (pure black) to
+      // group30_pCylinder4 and group30_pCylinder5. Do not replace or clone
+      // those materials here; preserving the loader's original assignment is
+      // the exact colour/material fix.
       const outerPipeNames = new Set(['group30_pcylinder4', 'group30_pcylinder5']);
       const outerPipeMeshes = [];
       model.traverse((node) => {
-        if (!node.isMesh || !outerPipeNames.has(normalize(node.name))) return;
-        const materialToBlack = (source) => {
-          if (!source || !source.isMaterial) return source;
-          const material = source.clone();
-          if (material.color) material.color.setHex(0x000000);
-          if (material.emissive) material.emissive.setHex(0x000000);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
-          material.needsUpdate = true;
-          return material;
-        };
-        node.material = Array.isArray(node.material)
-          ? node.material.map(materialToBlack)
-          : materialToBlack(node.material);
-        outerPipeMeshes.push(node);
+        if (node.isMesh && outerPipeNames.has(normalize(node.name))) outerPipeMeshes.push(node);
       });
-      console.info('[FTTH] Black outer cylinders:', outerPipeMeshes.map(mesh => mesh.name));
+      console.info('[FTTH] Original black GLB outer cylinders:', outerPipeMeshes.map(mesh => ({
+        name: mesh.name,
+        material: [].concat(mesh.material || []).map(material => ({
+          name: material && material.name,
+          color: material && material.color ? '#' + material.color.getHexString() : null
+        }))
+      })));
 
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting
@@ -6241,6 +6244,92 @@
       if (this.currentState === AppState.INSPECT) this.updateCalloutPosition();
 
       this.renderer.render(this.scene, this.camera);
+    }
+
+    startFTTHInspection(roomKey) {
+      const panel = document.getElementById('ftth-inspection-panel');
+      const list = document.getElementById('ftth-inspection-list');
+      const title = document.getElementById('ftth-inspection-title');
+      const progress = document.getElementById('ftth-inspection-progress');
+      const action = document.getElementById('ftth-inspection-action');
+      if (!panel || !list) return;
+      this.ftthInspection = this.ftthInspection || { officeDone: false, cableDone: false, officeItems: new Set() };
+      if (roomKey === 'central-office') {
+        const products = (this.currentLevel && this.currentLevel.products) || [];
+        this.ftthInspection.officeItems = new Set();
+        this.ftthInspection.officeRequired = products.map((product) => ({
+          id: String(product.id || product.modelRoot.uuid),
+          name: String(product.name || product.modelRoot.name || 'Equipment')
+        }));
+        title.textContent = 'TASK 01 · CENTRAL OFFICE';
+        list.innerHTML = '';
+        this.ftthInspection.officeRequired.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'ftth-check-row';
+          row.dataset.itemId = item.id;
+          row.innerHTML = '<span class="ftth-check-mark">○</span><span class="ftth-check-name"></span><span class="ftth-check-state">Pending</span>';
+          row.querySelector('.ftth-check-name').textContent = item.name;
+          list.appendChild(row);
+        });
+        if (!this.ftthInspection.officeRequired.length) {
+          const empty = document.createElement('p');
+          empty.textContent = 'No selectable equipment was registered in this room.';
+          list.appendChild(empty);
+        }
+        action.hidden = true;
+        panel.hidden = false;
+        this.updateFTTHInspectionPanel();
+      } else if (roomKey === 'environment') {
+        title.textContent = this.ftthInspection.officeDone ? 'TASK 02 · UNDERGROUND CABLES' : 'TASK 01 · OUTDOOR SITE';
+        list.innerHTML = '';
+        const item = document.createElement('div');
+        item.className = 'ftth-check-row';
+        item.innerHTML = '<span class="ftth-check-mark">○</span><span class="ftth-check-name">Underground conduits and fibre cables</span><span class="ftth-check-state">Next task</span>';
+        list.appendChild(item);
+        action.hidden = true;
+        panel.hidden = false;
+        progress.textContent = this.ftthInspection.officeDone ? 'Central Office complete · Cable inspection unlocked' : 'Enter the Central Office to begin Task 01';
+      } else {
+        panel.hidden = true;
+      }
+    }
+
+    markFTTHOfficeItemInspected(product) {
+      if (!this.ftthInspection || !this.ftthInspection.officeRequired) return;
+      const id = String(product.id || product.modelRoot.uuid);
+      if (this.ftthInspection.officeRequired.some((item) => item.id === id)) {
+        this.ftthInspection.officeItems.add(id);
+        this.updateFTTHInspectionPanel();
+      }
+    }
+
+    updateFTTHInspectionPanel() {
+      const state = this.ftthInspection;
+      if (!state || !state.officeRequired) return;
+      const total = state.officeRequired.length;
+      const done = state.officeItems.size;
+      const progress = document.getElementById('ftth-inspection-progress');
+      const action = document.getElementById('ftth-inspection-action');
+      document.querySelectorAll('#ftth-inspection-list .ftth-check-row').forEach((row) => {
+        const complete = state.officeItems.has(row.dataset.itemId);
+        row.classList.toggle('is-done', complete);
+        row.querySelector('.ftth-check-mark').textContent = complete ? '✓' : '○';
+        row.querySelector('.ftth-check-state').textContent = complete ? 'Done' : 'Pending';
+      });
+      if (progress) progress.textContent = done + ' / ' + total + ' equipment inspected';
+      if (total > 0 && done === total) {
+        state.officeDone = true;
+        if (progress) progress.textContent = 'CENTRAL OFFICE INSPECTION DONE · Exit the room to continue';
+        if (action) {
+          action.hidden = false;
+          action.textContent = 'EXIT TO OUTDOOR ROAD';
+          action.onclick = async () => {
+            action.disabled = true;
+            try { await this.openFTTHRoom('environment'); }
+            finally { action.disabled = false; }
+          };
+        }
+      }
     }
 
     updateFTTHOfficePrompt() {
@@ -7235,6 +7324,17 @@
     #ftth-cable-demo-btn:hover{filter:brightness(1.18);transform:translateY(-1px)}
     #ftth-cable-demo-btn[aria-pressed="true"]{background:linear-gradient(135deg,#7c183d,#c02668);border-color:#fb82b5}
     @media(max-width:620px){#ftth-cable-demo-btn{right:12px;bottom:68px;padding:11px 13px}}
+    #ftth-inspection-panel{position:fixed;top:84px;right:18px;width:min(350px,calc(100vw - 28px));max-height:55vh;overflow:auto;z-index:105;padding:15px;border:1px solid rgba(75,210,245,.55);border-radius:14px;background:rgba(3,20,34,.94);color:#eafaff;box-shadow:0 12px 36px rgba(0,0,0,.38);backdrop-filter:blur(12px);font:12px Inter,sans-serif}
+    #ftth-inspection-panel[hidden]{display:none!important}
+    #ftth-inspection-title{font:800 13px Inter,sans-serif;letter-spacing:.06em;margin-bottom:9px}
+    #ftth-inspection-progress{font-size:11px;color:#9ed9e9;margin:10px 0}
+    #ftth-inspection-list{display:grid;gap:6px}
+    .ftth-check-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:7px;align-items:center;padding:7px 8px;border-radius:8px;background:rgba(255,255,255,.06)}
+    .ftth-check-mark{color:#9ca3af;font-weight:900}.ftth-check-name{overflow-wrap:anywhere}.ftth-check-state{font-size:10px;color:#9ca3af}
+    .ftth-check-row.is-done{background:rgba(16,185,129,.13)}.ftth-check-row.is-done .ftth-check-mark,.ftth-check-row.is-done .ftth-check-state{color:#34d399}
+    #ftth-inspection-action{width:100%;margin-top:10px;border:0;border-radius:8px;padding:10px;background:#20c5ed;color:#05202c;font:800 11px Inter,sans-serif;cursor:pointer}
+    #ftth-inspection-action[hidden]{display:none!important}
+    @media(max-width:620px){#ftth-inspection-panel{top:62px;right:10px;max-height:42vh;padding:11px}}
     #ftth-office-prompt{position:fixed;left:50%;bottom:8%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:14px;padding:13px 18px;border:1px solid rgba(83,220,255,.85);border-radius:14px;background:rgba(3,24,39,.94);color:#f0fbff;box-shadow:0 12px 36px rgba(0,0,0,.42),0 0 28px rgba(0,190,255,.22);backdrop-filter:blur(12px);font:600 13px Inter,sans-serif}
     #ftth-office-prompt[hidden]{display:none!important}
     #ftth-office-prompt span{display:flex;flex-direction:column;gap:3px}
@@ -7244,6 +7344,12 @@
     #ftth-office-enter:disabled{opacity:.6;cursor:wait}
     @media(max-width:620px){#ftth-office-prompt{bottom:12%;width:calc(100vw - 24px);justify-content:space-between;padding:11px 12px;gap:8px}#ftth-office-prompt strong{font-size:13px}#ftth-office-enter{padding:10px}}
   </style>
+  <section id="ftth-inspection-panel" hidden aria-live="polite">
+    <div id="ftth-inspection-title">TASK 01 · CENTRAL OFFICE</div>
+    <div id="ftth-inspection-list"></div>
+    <div id="ftth-inspection-progress"></div>
+    <button id="ftth-inspection-action" type="button" hidden>EXIT TO OUTDOOR ROAD</button>
+  </section>
   <button id="ftth-cable-demo-btn" type="button" aria-pressed="false">SHOW INTERNET FLOW</button>
   <div id="ftth-office-prompt" hidden role="dialog" aria-label="Central Office entrance">
     <span><strong>Central Office</strong><small>You are at the entrance</small></span>
@@ -7284,7 +7390,7 @@
             await app.openFTTHRoom("environment");
           } catch (error) {
             console.error("[FTTH] Could not load outdoor environment:", error);
-            alert("Could not load the Outdoor Environment. Please check Assets/FTTH_Environment_Optimized.glb.");
+            alert("Could not load the Outdoor Environment. Please check Assets/FTTH_Environment.glb.");
           } finally {
             loading = false;
             enterButton.disabled = false;

@@ -5982,6 +5982,24 @@
       );
       const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
+      // The outer underground conduit shells are separate from the coloured
+      // fibre strands under SM_Spitter&Cables. Match the original reference:
+      // dark/black outer ducts, while leaving every inner fibre material intact.
+      const spitterMeshSet = new Set(spitterCableMeshes);
+      cableRoots.flatMap(collectMeshes).forEach((mesh) => {
+        if (spitterMeshSet.has(mesh) || !mesh.material) return;
+        const darken = (source) => {
+          if (!source || !source.isMaterial) return source;
+          const material = source.clone();
+          if (material.color) material.color.setHex(0x17191c);
+          material.needsUpdate = true;
+          return material;
+        };
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(darken)
+          : darken(mesh.material);
+      });
+
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting
       // only Mesh.visible is not enough when an ancestor is hidden.

@@ -6407,17 +6407,25 @@
         }
       }
 
-      // 3. TRUE MESH COLLISION.
-      // The GLB render meshes are the collision geometry. There are no Box3
-      // colliders and no extra clearance added around the authored meshes.
-      // The outdoor FTTH GLB contains dense overlapping site, road, fence,
-      // landscaping and cable meshes. Treating every render mesh as a solid
-      // player collider can trap the player at the spawn point. For the outdoor
-      // inspection phase, use the full scene roomBounds as the walkable limit
-      // and leave mesh collision enabled for the indoor House / Central Office.
-      let meshes = this.currentLevel.ftthRoomKey === 'environment'
-        ? []
-        : (this.currentLevel.meshColliders || []);
+      // 3. SELECTIVE MESH COLLISION.
+      // Keep outdoor collision for real physical obstacles, but exclude
+      // ground/road surfaces, underground cables and small decorative pieces.
+      // This prevents false blocking at the spawn and along the walkthrough.
+      let meshes = this.currentLevel.meshColliders || [];
+      if (this.currentLevel.ftthRoomKey === 'environment') {
+        meshes = meshes.filter((mesh) => {
+          if (!mesh || !mesh.geometry || !mesh.visible || mesh.userData.isWalkablePlatform) return false;
+          let hierarchyName = '';
+          for (let node = mesh; node; node = node.parent) hierarchyName += ' ' + String(node.name || '').toLowerCase();
+          if (/cable|fiber|fibre|wire|underground|road|asphalt|ground|terrain|pavement|sidewalk|landscape|grass|plant|tree|bush|flower|decal|marking/.test(hierarchyName)) return false;
+          const box = new THREE.Box3().setFromObject(mesh);
+          if (box.isEmpty()) return false;
+          const size = box.getSize(new THREE.Vector3());
+          if (size.y < 0.55) return false;
+          if (Math.max(size.x, size.z) < 0.35 && size.y < 1.0) return false;
+          return true;
+        });
+      }
       if (isCustomerHouse) {
         // Retain collision against structural walls/large architectural pieces,
         // but ignore small props, trim, handles and overlapping decorative meshes

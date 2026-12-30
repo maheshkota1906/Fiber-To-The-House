@@ -2565,10 +2565,12 @@
           center.y <= floorYLimit;
         const name = (String(o.name || '') + ' ' +
           [].concat(o.material).map(m => m && m.name || '').join(' ')).toLowerCase();
-        // Do not recolour FTTH cable/fibre meshes. Their GLB materials carry
-        // the authored strand colours (green, blue, red, cyan, yellow, etc.).
-        // "UnderGroundCables" contains the word "ground", so the broad ground
-        // normalizer below was unintentionally tinting every strand grey.
+        // These two exact outer-shell cylinders use the original GLB material
+        // "lambert10" with baseColorFactor [0,0,0,1]. Never run road/ground
+        // normalization on them; keep the authored pure-black material intact.
+        const exactOuterPipe = /^(group30_pcylinder4|group30_pcylinder5)$/i.test(o.name || '');
+        if (exactOuterPipe) return;
+        // Preserve all authored cable/fibre material assignments.
         if (/cable|fiber|fibre|spitter|wire/.test(name)) return;
         const namedRoadGround = /road|asphalt|driveway|ground|terrain|concrete|floor|pavement/.test(name);
         if (!flatLargeSurface && !namedRoadGround) return;
@@ -5982,27 +5984,22 @@
       );
       const cableMeshes = [...new Set([...cableRoots.flatMap(collectMeshes), ...spitterCableMeshes])];
 
-      // Set only the two outer shell cylinders identified in the Unity
-      // hierarchy screenshots. Leave all fibre-strand meshes/materials alone.
+      // The original GLB already assigns lambert10 (pure black) to
+      // group30_pCylinder4 and group30_pCylinder5. Do not replace or clone
+      // those materials here; preserving the loader's original assignment is
+      // the exact colour/material fix.
       const outerPipeNames = new Set(['group30_pcylinder4', 'group30_pcylinder5']);
       const outerPipeMeshes = [];
       model.traverse((node) => {
-        if (!node.isMesh || !outerPipeNames.has(normalize(node.name))) return;
-        const materialToBlack = (source) => {
-          if (!source || !source.isMaterial) return source;
-          const material = source.clone();
-          if (material.color) material.color.setHex(0x000000);
-          if (material.emissive) material.emissive.setHex(0x000000);
-          if ('emissiveIntensity' in material) material.emissiveIntensity = 0;
-          material.needsUpdate = true;
-          return material;
-        };
-        node.material = Array.isArray(node.material)
-          ? node.material.map(materialToBlack)
-          : materialToBlack(node.material);
-        outerPipeMeshes.push(node);
+        if (node.isMesh && outerPipeNames.has(normalize(node.name))) outerPipeMeshes.push(node);
       });
-      console.info('[FTTH] Black outer cylinders:', outerPipeMeshes.map(mesh => mesh.name));
+      console.info('[FTTH] Original black GLB outer cylinders:', outerPipeMeshes.map(mesh => ({
+        name: mesh.name,
+        material: [].concat(mesh.material || []).map(material => ({
+          name: material && material.name,
+          color: material && material.color ? '#' + material.color.getHexString() : null
+        }))
+      })));
 
       // The authored cable sits inside nested Environment / ground groups.
       // Make the cable branch visible as well as its mesh children; setting

@@ -6020,6 +6020,116 @@
       const roadRoots = [];
       const cableFlowGroups = [];
       const normalize = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      // Add exactly two authored fibre drop routes from the ATS: one to the
+      // Cottage and one to the Townhouse. The route geometry is generated in
+      // the Environment GLB's own coordinate space and does not modify any
+      // source mesh, material, texture, or transform.
+      const addAtsFibreRoutes = () => {
+        const findNamed = (wanted) => {
+          let found = null;
+          model.traverse((node) => {
+            if (!found && String(node.name || '').trim().toLowerCase() === wanted.toLowerCase()) found = node;
+          });
+          return found;
+        };
+        const ats = findNamed('ATS');
+        const cottage = findNamed('Cottage');
+        const townhouse = findNamed('Townhouse');
+        if (!ats || !cottage || !townhouse) {
+          console.warn('[FTTH] ATS fibre routes skipped; expected ATS, Cottage and Townhouse nodes.', {
+            ats: !!ats, cottage: !!cottage, townhouse: !!townhouse
+          });
+          return null;
+        }
+
+        model.updateMatrixWorld(true);
+        const worldBox = (node) => new THREE.Box3().setFromObject(node);
+        const atsBox = worldBox(ats);
+        if (atsBox.isEmpty()) return null;
+        const start = atsBox.getCenter(new THREE.Vector3());
+        start.y = atsBox.min.y + Math.max(0.12, (atsBox.max.y - atsBox.min.y) * 0.12);
+
+        const localPoint = (point) => model.worldToLocal(point.clone());
+        const routes = [
+          { id: 'ats-to-cottage', label: 'ATS → Cottage', target: cottage, lane: -0.10 },
+          { id: 'ats-to-townhouse', label: 'ATS → Townhouse', target: townhouse, lane: 0.10 }
+        ];
+        const flowCanvas = document.createElement('canvas');
+        flowCanvas.width = 512; flowCanvas.height = 32;
+        const ctx = flowCanvas.getContext('2d');
+        ctx.fillStyle = '#07131b'; ctx.fillRect(0, 0, 512, 32);
+        for (let x = 8; x < 512; x += 42) {
+          const glow = ctx.createRadialGradient(x, 16, 1, x, 16, 10);
+          glow.addColorStop(0, 'rgba(80,235,255,1)');
+          glow.addColorStop(0.35, 'rgba(0,180,255,.8)');
+          glow.addColorStop(1, 'rgba(0,180,255,0)');
+          ctx.fillStyle = glow; ctx.fillRect(x - 10, 4, 20, 24);
+        }
+        const flowTexture = new THREE.CanvasTexture(flowCanvas);
+        flowTexture.wrapS = THREE.RepeatWrapping;
+        flowTexture.wrapT = THREE.ClampToEdgeWrapping;
+        flowTexture.repeat.set(2, 1);
+        flowTexture.colorSpace = THREE.SRGBColorSpace || THREE.sRGBEncoding;
+
+        const routeObjects = [];
+        routes.forEach((route) => {
+          const targetBox = worldBox(route.target);
+          if (targetBox.isEmpty()) return;
+          const end = targetBox.getCenter(new THREE.Vector3());
+          // Terminate at the nearest ground-level side of each building.
+          end.x = THREE.MathUtils.clamp(start.x, targetBox.min.x, targetBox.max.x);
+          end.z = THREE.MathUtils.clamp(start.z, targetBox.min.z, targetBox.max.z);
+          end.y = targetBox.min.y + 0.10;
+
+          const span = start.distanceTo(end);
+          const lane = route.lane * Math.max(1, Math.min(span * 0.08, 1.5));
+          const mid = start.clone().lerp(end, 0.5);
+          mid.x += lane;
+          const low = Math.min(start.y, end.y) + 0.06;
+          const points = [
+            start.clone(),
+            new THREE.Vector3(start.x, low, start.z),
+            new THREE.Vector3(mid.x, low, mid.z),
+            new THREE.Vector3(end.x, low, end.z),
+            end.clone()
+          ].map(localPoint);
+          const curve = new THREE.CatmullRomCurve3(points);
+          const jacketGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.035, 8, false);
+          const jacket = new THREE.Mesh(jacketGeometry, new THREE.MeshStandardMaterial({
+            color: 0x090d12, roughness: 0.72, metalness: 0.12
+          }));
+          jacket.name = 'FTTH_' + route.id + '_Black_Fibre_Jacket';
+          jacket.userData.ftthFibreRoute = route.id;
+          jacket.userData.ftthFibreLabel = route.label;
+          jacket.renderOrder = 3;
+          model.add(jacket);
+
+          const flowGeometry = new THREE.TubeGeometry(curve, Math.max(48, Math.ceil(span * 8)), 0.012, 6, false);
+          const flow = new THREE.Mesh(flowGeometry, new THREE.MeshBasicMaterial({
+            color: 0x7deeff, map: flowTexture, transparent: true, opacity: 0.95,
+            blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+          }));
+          flow.name = 'FTTH_' + route.id + '_Animated_Optical_Signal';
+          flow.userData.ftthFibreRoute = route.id;
+          flow.renderOrder = 4;
+          model.add(flow);
+          routeObjects.push({ jacket, flow });
+        });
+        if (routeObjects.length !== 2) {
+          routeObjects.forEach(({ jacket, flow }) => {
+            model.remove(jacket); model.remove(flow);
+            jacket.geometry.dispose(); jacket.material.dispose();
+            flow.geometry.dispose(); flow.material.dispose();
+          });
+          flowTexture.dispose();
+          console.warn('[FTTH] Expected two ATS fibre routes; generated', routeObjects.length);
+          return null;
+        }
+        console.info('[FTTH] Created two ATS fibre drops:', routeObjects.map(r => r.jacket.userData.ftthFibreLabel));
+        return { routes: routeObjects, flowTexture, time: 0 };
+      };
+      const atsFibreRoutes = addAtsFibreRoutes();
+
       model.updateMatrixWorld(true);
       model.traverse((node) => {
         const key = normalize(node.name);
@@ -6152,6 +6262,7 @@
         cableMaterials.push(overlayMaterial);
         cableOverlays.push(overlay);
       });
+      level.ftthAtsFibreRoutes = atsFibreRoutes;
       level.ftthCableDemo = {
         cableRoots,
         cableFlowGroups,
@@ -6242,6 +6353,12 @@
 
       // Smooth UV scrolling moves the signal bands directly across the
       // black cable mesh without custom shader compilation.
+      const atsFibreRoutes = this.currentLevel && this.currentLevel.ftthAtsFibreRoutes;
+      if (atsFibreRoutes && atsFibreRoutes.flowTexture) {
+        atsFibreRoutes.time += delta;
+        atsFibreRoutes.flowTexture.offset.x = (atsFibreRoutes.flowTexture.offset.x - delta * 0.38) % 1;
+      }
+
       const cableDemo = this.currentLevel && this.currentLevel.ftthCableDemo;
       if (cableDemo && cableDemo.active && cableDemo.flowTexture) {
         cableDemo.flowTexture.offset.x = (cableDemo.flowTexture.offset.x - delta * 0.32) % 1;

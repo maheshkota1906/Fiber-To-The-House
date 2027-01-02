@@ -25,6 +25,8 @@
     @media(max-width:620px){#ftth-central-port-lab{top:auto;bottom:12px;right:12px;transform:none;width:calc(100vw - 24px);max-height:66vh}}
   `;
   let panel, status, source, destination, mode, currentApp = null, currentRoot = null, cableGroup = null, points = [], raf = 0, stepIndex = 0;
+  const connectedPairs = new Set();
+  const validatedSteps = new Set();
   const exercises = [
     ...[1,2,3,4].map(n=>({from:'ODF_PortLocater_0'+n,to:'OLT_PortLocater_0'+n,label:'ODF → OLT · Port 0'+n})),
     ...[1,2,3,4].map(n=>({from:'DCN_SwitchPort_0'+n,to:'OLT_PortLocater_0'+n,label:'DCN Switch → OLT · Port 0'+n}))
@@ -100,6 +102,7 @@
     const curve=new THREE.CatmullRomCurve3([a.world.clone(),a.world.clone().lerp(b.world,.25).add(new THREE.Vector3(0,.08,0)),b.world.clone().lerp(a.world,.25).add(new THREE.Vector3(0,.08,0)),b.world.clone()]);
     const cable=new THREE.Mesh(new THREE.TubeGeometry(curve,32,.012,6,false),new THREE.MeshStandardMaterial({color:0x101820,roughness:.72,metalness:.12}));
     cable.userData.ftthCurve=curve; cableGroup.add(cable);
+    connectedPairs.add(a.name+'>'+b.name);
     const marker=new THREE.Mesh(new THREE.SphereGeometry(.025,8,8),new THREE.MeshBasicMaterial({color:0x20dfff}));
     marker.userData.ftthCurve=curve; marker.userData.ftthPhase=0; cableGroup.add(marker);
     const label=document.createElement('div'); label.textContent='Connected: '+a.name+' → '+b.name;
@@ -117,13 +120,15 @@
   }
   function validate(){
     if(!mode || mode.value==='free'){setStatus('Free practice does not apply topology scoring.','success');return;}
-    const ex=exercises[stepIndex], a=source.value, b=destination.value;
-    const correct=ex && a===ex.from && b===ex.to;
-    if(correct){
-      const already=panel.querySelector('[data-step-done="'+stepIndex+'"]');
-      if(!already){const tag=document.createElement('span');tag.hidden=true;tag.dataset.stepDone=String(stepIndex);panel.appendChild(tag);}
-      setStatus('STEP VALIDATED · '+ex.label+'. Continue to the next guided connection.','success');
-    }else setStatus('NOT VALIDATED · Expected '+(ex?ex.from+' → '+ex.to:'a valid guided pair')+'.','error');
+    const ex=exercises[stepIndex];
+    if(!ex){setStatus('No guided exercise is selected.','error');return;}
+    const pair=ex.from+'>'+ex.to;
+    if(!connectedPairs.has(pair)){
+      setStatus('NOT VALIDATED · First press CONNECT PORTS to create '+ex.from+' → '+ex.to+'.','error');
+      return;
+    }
+    validatedSteps.add(stepIndex);
+    setStatus('STEP VALIDATED · '+ex.label+' · '+validatedSteps.size+' / '+exercises.length+' exercises completed. Use NEXT STEP to continue.','success');
   }
   function animateMarkers(){
     if(!cableGroup){raf=0;return;}
@@ -133,6 +138,8 @@
   function clearCables(){
     if(cableGroup){cableGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){[].concat(o.material).forEach(m=>m.dispose());}});currentRoot?.remove(cableGroup);cableGroup=null;}
     if(raf){cancelAnimationFrame(raf);raf=0;}
+    connectedPairs.clear();
+    validatedSteps.clear();
     panel?.querySelectorAll('.ftth-lab-muted').forEach((el,i)=>{if(i>0)el.remove();});
     if(status) setStatus('Cable workspace cleared. No connections are currently drawn.');
   }

@@ -6564,14 +6564,13 @@
       if (progressFill) progressFill.style.width = (total ? Math.min(100, done / total * 100) : 0) + '%';
       if (total > 0 && done === total) {
         state.officeDone = true;
-        if (progress) progress.textContent = 'CENTRAL OFFICE INSPECTION DONE · Exit the room to continue';
+        if (progress) progress.textContent = 'CENTRAL OFFICE INSPECTION COMPLETE · PORT CONNECTION TRAINING READY';
         if (action) {
           action.hidden = false;
-          action.textContent = 'EXIT TO OUTDOOR ROAD';
-          action.onclick = async () => {
-            action.disabled = true;
-            try { await this.openFTTHRoom('environment'); }
-            finally { action.disabled = false; }
+          action.textContent = 'OPEN PORT CONNECTION LAB';
+          action.onclick = () => {
+            const lab = document.getElementById('ftth-central-port-lab');
+            if (lab) { lab.hidden = false; lab.scrollIntoView({ block: 'nearest' }); }
           };
         }
       }
@@ -7230,6 +7229,7 @@
     }
   })();
   </script>
+  <script src="ftth-central-office.js?v=1" defer></script>
   <script src="client-ui-bridge.js?v=13" async></script>
 
   <style>

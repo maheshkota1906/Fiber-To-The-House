@@ -24,7 +24,11 @@
     #ftth-central-port-lab .ftth-lab-muted{font-size:10px;color:#8caebe}
     @media(max-width:620px){#ftth-central-port-lab{top:auto;bottom:12px;right:12px;transform:none;width:calc(100vw - 24px);max-height:66vh}}
   `;
-  let panel, status, source, destination, currentApp = null, currentRoot = null, cableGroup = null, points = [], raf = 0;
+  let panel, status, source, destination, mode, currentApp = null, currentRoot = null, cableGroup = null, points = [], raf = 0, stepIndex = 0;
+  const exercises = [
+    ...[1,2,3,4].map(n=>({from:'ODF_PortLocater_0'+n,to:'OLT_PortLocater_0'+n,label:'ODF → OLT · Port 0'+n})),
+    ...[1,2,3,4].map(n=>({from:'DCN_SwitchPort_0'+n,to:'OLT_PortLocater_0'+n,label:'DCN Switch → OLT · Port 0'+n}))
+  ];
   const cssNode=document.createElement('style'); cssNode.textContent=css; document.head.appendChild(cssNode);
   function ensurePanel(){
     if(panel) return;
@@ -35,14 +39,21 @@
       <p>Connect the labelled port locators. Select a source and destination, then attach the fibre lead.</p>
       <div class="ftth-lab-step"><strong>STEP 01 · SELECT SOURCE</strong><select data-source></select></div>
       <div class="ftth-lab-step"><strong>STEP 02 · SELECT DESTINATION</strong><select data-destination></select></div>
-      <div class="ftth-lab-row"><button type="button" class="primary" data-connect>CONNECT PORTS</button><button type="button" data-clear>CLEAR CABLES</button></div>
+      <div class="ftth-lab-step"><strong>TRAINING MODE</strong><select data-mode><option value="guided">Guided training · sequential port labels</option><option value="free">Free practice</option></select></div>
+      <div class="ftth-lab-row"><button type="button" data-previous>PREVIOUS STEP</button><button type="button" data-next>NEXT STEP</button></div>
+      <div class="ftth-lab-row"><button type="button" class="primary" data-connect>CONNECT PORTS</button><button type="button" data-validate>VALIDATE STEP</button></div>
+      <div class="ftth-lab-row"><button type="button" data-clear>CLEAR CABLES</button></div>
       <div class="ftth-lab-status" data-status>Scanning Central Office locators…</div>
-      <p class="ftth-lab-muted">A connection is accepted only when both locator objects exist in the loaded model. Verify the network route with your training diagram before marking a connection as correct.</p>`;
+      <p class="ftth-lab-muted">Guided sequence pairs matching port numbers (01→01, etc.) for practice only. Confirm these pairs against the approved network wiring diagram before using them as the final technical topology. Free practice does not score a connection.</p>`;
     document.body.appendChild(panel);
-    source=panel.querySelector('[data-source]'); destination=panel.querySelector('[data-destination]'); status=panel.querySelector('[data-status]');
+    source=panel.querySelector('[data-source]'); destination=panel.querySelector('[data-destination]'); status=panel.querySelector('[data-status]'); mode=panel.querySelector('[data-mode]');
     panel.querySelector('[data-close]').addEventListener('click',()=>{panel.hidden=true;});
     panel.querySelector('[data-connect]').addEventListener('click',connect);
+    panel.querySelector('[data-validate]').addEventListener('click',validate);
     panel.querySelector('[data-clear]').addEventListener('click',clearCables);
+    panel.querySelector('[data-previous]').addEventListener('click',()=>setStep(stepIndex-1));
+    panel.querySelector('[data-next]').addEventListener('click',()=>setStep(stepIndex+1));
+    mode.addEventListener('change',()=>{if(mode.value==='guided')setStep(stepIndex);else{source.disabled=false;destination.disabled=false;setStatus('Free practice enabled. Connect any two detected locators; no topology score is applied.');}});
   }
   function scan(root){
     const found=[];
@@ -74,9 +85,10 @@
     points=scan(currentRoot);
     fillOptions(points);
     panel.hidden=false;
+    mode.value='guided';
     const counts=GROUPS.map(g=>g.key+': '+points.filter(p=>p.group===g.key).length+'/4').join(' · ');
     if(points.length!==12) setStatus('Locator scan: '+counts+'. Some expected locator objects were not found; check the model hierarchy and exact names.','error');
-    else setStatus('All 12 named locator objects detected. Select the two ports specified by your connection diagram.','success');
+    else { setStatus('All 12 named locator objects detected. Guided training is ready.'); setStep(0); }
   }
   function pointFor(name){return points.find(p=>p.name===name);}
   function connect(){
@@ -92,8 +104,26 @@
     marker.userData.ftthCurve=curve; marker.userData.ftthPhase=0; cableGroup.add(marker);
     const label=document.createElement('div'); label.textContent='Connected: '+a.name+' → '+b.name;
     const pair=document.createElement('div');pair.className='ftth-lab-muted';pair.textContent=label.textContent;panel.insertBefore(pair,panel.querySelector('.ftth-lab-status'));
-    setStatus('Cable added between the selected model locators. Confirm that this pair matches the instructor topology.','success');
+    setStatus('Cable added between the selected model locators. '+(mode.value==='guided'?'Press VALIDATE STEP to check the exercise.':'Free-practice connection created.'),'success');
     if(!raf) animateMarkers();
+  }
+  function setStep(next){
+    stepIndex=Math.max(0,Math.min(exercises.length-1,next));
+    const ex=exercises[stepIndex];
+    if(!ex || !mode || mode.value!=='guided')return;
+    source.value=ex.from; destination.value=ex.to;
+    source.disabled=true; destination.disabled=true;
+    setStatus('GUIDED STEP '+(stepIndex+1)+' / '+exercises.length+' · '+ex.label+'. Connect the two selected locators, then validate.');
+  }
+  function validate(){
+    if(!mode || mode.value==='free'){setStatus('Free practice does not apply topology scoring.','success');return;}
+    const ex=exercises[stepIndex], a=source.value, b=destination.value;
+    const correct=ex && a===ex.from && b===ex.to;
+    if(correct){
+      const already=panel.querySelector('[data-step-done="'+stepIndex+'"]');
+      if(!already){const tag=document.createElement('span');tag.hidden=true;tag.dataset.stepDone=String(stepIndex);panel.appendChild(tag);}
+      setStatus('STEP VALIDATED · '+ex.label+'. Continue to the next guided connection.','success');
+    }else setStatus('NOT VALIDATED · Expected '+(ex?ex.from+' → '+ex.to:'a valid guided pair')+'.','error');
   }
   function animateMarkers(){
     if(!cableGroup){raf=0;return;}

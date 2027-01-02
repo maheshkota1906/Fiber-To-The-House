@@ -66,6 +66,7 @@
     const marker=new THREE.Mesh(new THREE.SphereGeometry(.026,10,8),new THREE.MeshBasicMaterial({color:0x20dfff}));
     marker.userData.curve=curve;marker.userData.phase=0;cableGroup.add(marker);
     connected.add(from.userData.portName+'>'+to.userData.portName);
+    if(!raf)animate();
     return true;
   }
   function updatePreview(point){

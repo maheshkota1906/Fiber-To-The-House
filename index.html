@@ -6553,20 +6553,24 @@
       const done = state.officeItems.size;
       const progress = document.getElementById('ftth-inspection-progress');
       const action = document.getElementById('ftth-inspection-action');
+
       document.querySelectorAll('#ftth-inspection-list .ftth-check-row').forEach((row) => {
         const complete = state.officeItems.has(row.dataset.itemId);
         row.classList.toggle('is-done', complete);
         row.querySelector('.ftth-check-mark').textContent = complete ? '✓' : '○';
         row.querySelector('.ftth-check-state').textContent = complete ? 'Done' : 'Pending';
       });
+
       if (progress) progress.textContent = done + ' / ' + total + ' EQUIPMENT INSPECTED';
       const progressFill = document.getElementById('ftth-inspection-progress-fill');
       if (progressFill) progressFill.style.width = (total ? Math.min(100, done / total * 100) : 0) + '%';
+
       if (total > 0 && done === total) {
         state.officeDone = true;
-        if (progress) progress.textContent = 'CENTRAL OFFICE INSPECTION DONE · Exit the room to continue';
+        if (progress) progress.textContent = 'CENTRAL OFFICE INSPECTION DONE · Port connection training unlocked';
         if (action) {
           action.hidden = false;
+          action.disabled = false;
           action.textContent = 'START PORT CONNECTION TRAINING';
           action.onclick = () => {
             const lab = window.FTTHCentralOfficeLab;
@@ -6578,12 +6582,8 @@
             }
           };
         }
-          action.onclick = async () => {
-            action.disabled = true;
-            try { await this.openFTTHRoom('environment'); }
-            finally { action.disabled = false; }
-          };
-        }
+      } else if (action) {
+        action.hidden = true;
       }
     }
 
